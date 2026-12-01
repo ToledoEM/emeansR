@@ -1,3 +1,11 @@
+# emeansR (unreleased)
+
+- 0.1.0 submitted to CRAN on 2026-11-11.
+- The Windows job in `R-CMD-check.yaml` pins rustc 1.92.0, the version CRAN
+  win-builder uses (as in `cran-check.yaml`). The runner's stable rustc
+  1.100.0 fails to link (`WaitOnAddress`, `WakeByAddressSingle`). When CRAN
+  moves to a newer rustc, update the pin in both workflows to match.
+
 # emeansR 0.1.0
 
 First release.
