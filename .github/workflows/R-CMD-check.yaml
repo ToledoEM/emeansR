@@ -22,7 +22,7 @@ jobs:
       matrix:
         config:
           - {os: macos-latest,   r: 'release'}
-          - {os: windows-latest, r: 'release'}
+          - {os: windows-latest, r: 'release', rust: '1.92.0'}
           - {os: ubuntu-latest,  r: 'devel', http-user-agent: 'release'}
           - {os: ubuntu-latest,  r: 'release'}
           - {os: ubuntu-latest,  r: 'oldrel-1'}
@@ -34,10 +34,14 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      # Runners ship rustup; R on Windows links with the GNU toolchain.
-      - name: Add Rust Windows GNU target
+      # Same Rust as CRAN win-builder (see cran-check.yaml).
+      - name: Install pinned Rust toolchain
         if: runner.os == 'Windows'
-        run: rustup target add x86_64-pc-windows-gnu
+        shell: bash
+        run: |
+          rustup toolchain install "${{ matrix.config.rust }}" --profile minimal
+          rustup default "${{ matrix.config.rust }}"
+          rustup target add x86_64-pc-windows-gnu
 
       - name: Report Rust toolchain
         run: |
