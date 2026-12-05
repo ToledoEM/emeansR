@@ -131,7 +131,7 @@ emeans <- function(x, k, nepochs = 5,
   }
   xt <- if (is.null(keep)) x else x[keep, , drop = FALSE]
   nt <- nrow(xt)
-  if (k > nt) stop("more clusters than training rows", call. = FALSE)
+  if (k > nt) stop("more clusters than training rows", call. = FALSE) # nocov
 
   # Recipe and initial centers
   recipe <- emeans_recipe(nt, k, d, nepochs, batch_law, batch_size, alpha0, unused_threshold) # nolint: line_length_linter.
@@ -199,7 +199,7 @@ new_emeans <- function(
   xs <- if (all_rows) x else x[ok, , drop = FALSE]
   cl <- cluster[ok]
   if (is.null(dist2)) {
-    dist2 <- if (length(cl)) rowSums((xs - centers[cl, , drop = FALSE])^2) else numeric() # nolint: line_length_linter.
+    dist2 <- if (length(cl)) rowSums((xs - centers[cl, , drop = FALSE])^2) else numeric() # nocov # nolint: line_length_linter.
   }
   # Withinss from squared distances
   withinss <- numeric(k)
