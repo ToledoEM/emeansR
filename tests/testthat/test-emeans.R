@@ -223,3 +223,37 @@ test_that("stream calls out of order fail with R errors", {
   expect_output(print(s), "\\(finalized\\)")
   expect_error(emeans_update(s), "already finalized")
 })
+
+test_that("k equal to n uses every row as an initial center", {
+  x <- blobs(5, 3, 2)
+  fit <- emeans(x, 5, nepochs = 1, n_threads = 1)
+  expect_equal(fit$size, rep(1L, 5))
+  expect_equal(sort(unname(fit$centers[, 1])), sort(unname(x[, 1])))
+})
+
+test_that("verbose and print report given batch law and spherical", {
+  x <- blobs(1000, 3, 4)
+  x <- x / sqrt(rowSums(x^2))
+  msgs <- character()
+  fit <- withCallingHandlers(
+    emeans(x, 4, nepochs = 1, batch_size = 64, spherical = TRUE, verbose = TRUE, n_threads = 1),
+    message = function(m) {
+      msgs <<- c(msgs, conditionMessage(m))
+      invokeRestart("muffleMessage")
+    }
+  )
+  expect_match(msgs, "given law, spherical", all = FALSE)
+  expect_output(print(fit), "spherical")
+})
+
+test_that("final_assign = FALSE without subsampling labels every row", {
+  x <- blobs(1000, 3, 4)
+  fit <- emeans(x, 4, nepochs = 2, final_assign = FALSE, n_threads = 1)
+  expect_false(anyNA(fit$cluster))
+  expect_equal(sum(fit$size), nrow(x))
+})
+
+test_that("print truncates sizes beyond 20 clusters", {
+  fit <- emeans(blobs(2000, 3, 25), 25, nepochs = 1, n_threads = 1)
+  expect_output(print(fit), "\\.\\.\\.")
+})
