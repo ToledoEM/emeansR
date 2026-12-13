@@ -22,7 +22,21 @@ methods <- list(
     family = "partitioning", package = "emeansR",
     f = function(x, cfg) {
       fit <- emeansR::emeans(x, cfg$k, nepochs = cfg$nepochs, precision = cfg$precision,
-                             seed = as.integer(cfg$seed), n_threads = 1)
+                             seed = as.integer(cfg$seed), n_threads = 1, gemm = "builtin")
+      r <- fit$recipe
+      list(cluster = fit$cluster, centers = fit$centers, times = c(),
+           extra = list(trace = fit$iteration_stats,
+                        recipe = data.frame(batch_size = r$batch_size, alpha0 = r$alpha0,
+                                            epoch_rows = r$epoch_rows[1], total_steps = r$total_steps,
+                                            batch_law = r$batch_law, unused_threshold = r$unused_threshold,
+                                            nepochs = cfg$nepochs, n_splits = fit$n_splits)))
+    }
+  ),
+  emeans_fast = list(
+    family = "partitioning", package = "emeansR",
+    f = function(x, cfg) {
+      fit <- emeansR::emeans(x, cfg$k, nepochs = cfg$nepochs, precision = cfg$precision,
+                             seed = as.integer(cfg$seed), n_threads = 1, gemm = "fast")
       r <- fit$recipe
       list(cluster = fit$cluster, centers = fit$centers, times = c(),
            extra = list(trace = fit$iteration_stats,

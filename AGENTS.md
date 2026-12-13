@@ -9,14 +9,15 @@ The reference implementation is `faiss/contrib/e_means` (Python). For the same `
 ## Layout
 
 - `R/recipe.R`: scaling laws (`emeans_recipe()`), constants copied from faiss `base.py`.
-- `R/emeans.R`: `emeans()`, `print`/`predict`/`fitted` methods.
+- `R/emeans.R`: `emeans()`, `print`/`predict`/`fitted` methods, `gemm_backend()` (resolves the `gemm` mode).
 - `R/stream.R`: caller-driven streaming API (`emeans_stream()`, `emeans_accumulate()`, `emeans_update()`, `emeans_end_epoch()`, `emeans_finalize()`). Preconditions are checked in R so users get R errors, not Rust panics.
 - `R/extendr-wrappers.R`: generated, do not edit by hand (see below).
-- `src/rust/src/`: `kernel.rs` (blocked GEMM + fused argmin, f32/f64), `state.rs` (EMA update, cosine schedule, revival, finalize), `rng.rs` (xoshiro256**), `lib.rs` (extendr glue, `em_*` functions).
+- `src/rust/src/`: `kernel.rs` (blocked GEMM + fused argmin, f32/f64; the builtin matrixmultiply path and the fast path, Accelerate on macOS and the `gemm` crate elsewhere), `state.rs` (EMA update, cosine schedule, revival, finalize), `rng.rs` (xoshiro256**), `lib.rs` (extendr glue, `em_*` functions; `em_assign_data` assigns from the training copy already in Rust, `em_assign` from an R matrix).
 - `src/rust/vendor.tar.xz`: vendored crates for offline builds. `inst/AUTHORS` lists their authors and licenses.
 - `configure`, `configure.win`, `tools/config.sh`: find cargo/rustc, check the minimum version, write `src/Makevars[.win]` from `src/Makevars[.win].in`. `cleanup` removes the generated Makevars.
-- `vignettes/`: articles built by pkgdown. `.github/workflows/`: CI.
-- `.dev/`: development notes and scripts. Ignored by git and by `R CMD build`. Never move anything from there into the package.
+- `vignettes/`: `emeans-vs-lloyd.Rmd` runs when pkgdown builds it. `vignettes/articles/*.Rmd` are pre-knitted and read saved results; building the site does not re-run them. `.github/workflows/`: CI.
+- `scripts_vignettes/`: scripts that produce the saved article data (MNIST benchmark driver and methods, single-cell runs and timing).
+- `_pkgdown.yml`: the navbar is written out by hand, so a new article or page (Changelog included) needs its own entry.
 
 ## Build and test commands
 
@@ -44,8 +45,6 @@ After changing an `#[extendr]` signature, regenerate the wrappers from the insta
 Rscript -e 'dyn.load(system.file("libs", "emeansR.so", package = "emeansR")); cat(.Call("wrap__make_emeansR_wrappers", use_symbols = TRUE, package_name = "emeansR", PACKAGE = "emeansR"))' > R/extendr-wrappers.R
 ```
 
-After changing `src/rust/Cargo.toml`, re-vendor with `sh .dev/vendor-update.sh` (refreshes `vendor.tar.xz` and `inst/AUTHORS`).
-
 ## Rust and CRAN rules
 
 - The build must work offline: `cargo build --offline --locked` against the vendored crates. Never add a dependency without re-vendoring.
@@ -53,6 +52,13 @@ After changing `src/rust/Cargo.toml`, re-vendor with `sh .dev/vendor-update.sh` 
 - Builds use `-j 2` and a `CARGO_HOME` inside `src/`, never `~/.cargo`.
 - `rust_clean` in the Makevars deletes the static library after linking. That keeps R's compiled-code check from flagging `abort` in Rust std.
 - No printing from Rust, and no `R_CheckUserInterrupt` (longjmp across Rust frames). `emeans()` returns to R between chunks of steps so interrupts work.
+
+## GEMM modes
+
+- `emeans()`, `predict()` and `emeans_stream()` take `gemm`: argument, then `options(emeansR.gemm)`, then `"builtin"`. The fit stores its mode in `fit$gemm` and `predict()` reuses it.
+- `"builtin"` (default) is matrixmultiply plus the fused argmin and gives the same output on every CPU. `"fast"` calls Accelerate `cblas_sgemm`/`cblas_dgemm` on macOS and the `gemm` crate (pinned `=0.19.0`, non-macOS target dependency) elsewhere.
+- In double precision both modes return the same results and fast is identical across CPUs. In single precision the fast mode can label near-tied points differently from builtin and from one CPU to another, as faiss does; this is documented, not a bug.
+- `test-emeans.R` compares fast with builtin, checks the option and its validation, subsets and the streaming path.
 
 ## Code style
 
@@ -65,7 +71,6 @@ After changing `src/rust/Cargo.toml`, re-vendor with `sh .dev/vendor-update.sh` 
 
 - `tests/testthat/helper-reference.R` holds a slow pure-R e-means (no revival) used as an oracle. The streaming test compares it to the Rust path with tolerance 1e-10. Keep that test passing after any change to `state.rs`. It also covers the `alpha == 1` replace path. Revival has only a smoke test: an exact oracle would need the xoshiro256** stream in R.
 - `test-recipe.R` pins values produced by faiss `_resolve_recipe`. Do not edit those numbers to make a test pass. If the recipe changes, re-derive them from faiss.
-- `.dev/xcheck/` holds the cross-check against faiss `NumpyEmeans` (run with `uv run --with faiss-cpu --with numpy python -I`).
 - Tests and examples must use `n_threads = 1` or `2`.
 
 ## Commits and pull requests
@@ -76,4 +81,3 @@ After changing `src/rust/Cargo.toml`, re-vendor with `sh .dev/vendor-update.sh` 
 
 - Installation must not download anything. Do not add `build.rs` scripts or crates that fetch at build time.
 - `unsafe` is limited to the GEMM calls in `kernel.rs` (matrixmultiply, Accelerate, the `gemm` crate). Slice bounds are fixed by the caller, so any change there needs matching shape checks.
-- Do not commit `.dev/`, `docs/`, `src/rust/target/` or `src/rust/vendor/`.
