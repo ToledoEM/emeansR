@@ -28,7 +28,7 @@ library(ggraph)
 
 
 - Machine: Apple M2, 8 physical cores; R version 4.6.2 (2026-10-29).
-- Packages: emeansR 0.1.0, Seurat 6.0.1.
+- Packages: emeansR 0.2.0, Seurat 6.0.1.
 - `emeans()` runs on 7 threads.
 
 The [scripts in `scripts_vignettes/single-cell`](https://github.com/ToledoEM/emeansR/tree/main/scripts_vignettes/single-cell) download the GEO files and run the slow steps (embedding, trees, reruns, stability, Louvain) once, saving every result to disk. The chunks below show the code, and the article reads the saved results.
@@ -39,8 +39,8 @@ Extract the GEO file once, then `readRDS()` reads it. The object (Seurat 3.1 for
 
 
 ``` r
-system("gunzip -k .dev/data/GSE233163_seurat_object.rds.gz")
-full <- readRDS(".dev/data/GSE233163_seurat_object.rds")
+system(paste("gunzip -k", file.path(data_dir, "GSE233163_seurat_object.rds.gz")))
+full <- readRDS(file.path(data_dir, "GSE233163_seurat_object.rds"))
 integrated <- full@assays$integrated
 obj <- CreateSeuratObject(CreateAssay5Object(data = integrated@data), assay = "integrated")
 VariableFeatures(obj) <- integrated@var.features
@@ -71,7 +71,7 @@ umap <- embedding$umap
 dim(pcs)
 #> [1] 73042    20
 
-meta <- read.csv(".dev/data/GSE233163_cells_metadata.csv.gz")
+meta <- read.csv(file.path(data_dir, "GSE233163_cells_metadata.csv.gz"))
 cell_type <- meta$cell_type[match(rownames(pcs), meta$id)]
 ```
 
@@ -371,7 +371,7 @@ bind_rows(
 
 ## Time against Seurat
 
-A separate timing script compares the two methods on the same 20 components with the same number of cores. Louvain needs the shared nearest neighbour graph first, built once, and then runs each resolution as one job. e-means gets one job per cluster count that Louvain produced. Each forked worker takes one job on one core, and the script repeats every step three times and reports medians. Tree levels depend on each other, so the tree runs them in sequence and gives `emeans()` all cores as threads.
+A separate timing script compares the two methods on the same 20 components with the same number of cores. Louvain needs the shared nearest neighbour graph first, built once, and then runs each resolution as one job. e-means gets one job per cluster count that Louvain produced. Each forked worker takes one job on one core, and the script repeats every step three times and reports medians. Tree levels depend on each other, so the tree runs them in sequence and gives `emeans()` all cores as threads. e-means runs in both modes of its `gemm` argument: `"builtin"`, the default, and `"fast"`, which hands the distance products to Apple Accelerate on macOS.
 
 
 ``` r
@@ -387,7 +387,7 @@ flat <- parallel::mclapply(k_values, function(k) emeans(pcs, k, nepochs = 3, see
 
 ![plot of chunk timing-plot](single-cell-figs/timing-plot-1.png)
 
-With 7 cores, the Seurat sweep (graph plus 14 resolutions) takes 82 seconds, 10.8 of them building the graph. e-means at the same 14 cluster counts takes 0.9 seconds, and the whole five-level tree 0.2 seconds.
+With 7 cores, the Seurat sweep (graph plus 14 resolutions) takes 78.8 seconds, 10.4 of them building the graph. e-means at the same 14 cluster counts takes 0.9 seconds, and the whole five-level tree 0.2 seconds. With `gemm = "fast"` the same sweep takes 0.9 seconds and the tree 0.2 seconds.
 
 ## References
 
