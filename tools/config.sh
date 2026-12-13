@@ -4,7 +4,7 @@
 # Usage: sh tools/config.sh [win]
 
 MSRV_MAJOR=1
-MSRV_MINOR=71
+MSRV_MINOR=100
 
 # PATH first, then personal installs (rustup), then Homebrew prefixes: GUI
 # sessions such as RStudio on macOS start with a minimal PATH that omits

@@ -1,6 +1,6 @@
 Package: emeansR
 Title: E-Means Clustering for Large Datasets
-Version: 0.1.0
+Version: 0.2.0
 Authors@R: c(
     person("Enrique", "Toledo", email = "enriquetoledo@gmail.com", role = c("aut", "cre")),
     person("Authors of the bundled Rust crates", role = c("ctb", "cph"),
@@ -20,7 +20,7 @@ Copyright: The bundled Rust crates in src/rust/vendor.tar.xz are copyright
 Encoding: UTF-8
 Language: en-US
 Roxygen: list(markdown = TRUE)
-SystemRequirements: Cargo (Rust's package manager), rustc >= 1.71
+SystemRequirements: Cargo (Rust's package manager), rustc >= 1.100
 Depends:
     R (>= 4.1.0)
 Imports:

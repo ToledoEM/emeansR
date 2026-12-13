@@ -20,7 +20,8 @@ emeans_stream(
   unused_threshold = NULL,
   precision = c("double", "single"),
   seed = 1234L,
-  n_threads = NULL
+  n_threads = NULL,
+  gemm = NULL
 )
 
 emeans_stream_status(s)
@@ -67,6 +68,16 @@ Does not touch R's random number generator.}
 \item{n_threads}{Threads for assignment. Defaults to
 \code{getOption("emeansR.threads")}, else physical cores minus one (at most
 two when the \verb{_R_CHECK_LIMIT_CORES_} environment variable is set).}
+
+\item{gemm}{Matrix-product backend for the distance computations:
+\code{"builtin"} (default) or \code{"fast"}. Defaults to
+\code{getOption("emeansR.gemm")}, else \code{"builtin"}. The builtin kernel
+gives the same result on every CPU. \code{"fast"} uses Apple's Accelerate
+framework on macOS and the \code{gemm} crate elsewhere: several times faster
+for large \code{k} on Apple silicon, but results can differ in the last bits
+between machines, so labels of near-tied rows can change. On macOS,
+Accelerate may use extra threads; set \code{VECLIB_MAXIMUM_THREADS} to limit
+them.}
 
 \item{s}{An \code{emeans_stream} object.}
 

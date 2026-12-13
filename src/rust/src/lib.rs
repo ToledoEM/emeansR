@@ -40,18 +40,41 @@ fn err<T>(e: String) -> Result<T> {
     Err(Error::Other(e))
 }
 
-/// Column-major R matrix -> row-major vector.
+/// Tile edge for the transpose in `to_rows`.
+const TILE: usize = 64;
+
+/// Column-major R matrix -> row-major vector, in TILE x TILE blocks so both
+/// reads and writes stay in cache.
 fn to_rows<T: Float>(m: &RMatrix<f64>) -> Vec<T> {
     let (n, d) = (m.nrows(), m.ncols());
     let src = m.data();
     let mut out = vec![T::default(); n * d];
-    for j in 0..d {
-        let col = &src[j * n..(j + 1) * n];
-        for (i, &v) in col.iter().enumerate() {
-            out[i * d + j] = T::from_f64(v);
+    for i0 in (0..n).step_by(TILE) {
+        let i1 = (i0 + TILE).min(n);
+        for j0 in (0..d).step_by(TILE) {
+            let j1 = (j0 + TILE).min(d);
+            for j in j0..j1 {
+                let col = &src[j * n + i0..j * n + i1];
+                for (i, &v) in (i0..i1).zip(col) {
+                    out[i * d + j] = T::from_f64(v);
+                }
+            }
         }
     }
     out
+}
+
+/// Replace `dist` with exact squared distances from the f64 input
+/// (column-major n x d) to the assigned f64 centers (row-major k x d).
+fn exact_dist(src: &[f64], n: usize, d: usize, c: &[f64], labels: &[i32], dist: &mut [f64]) {
+    dist.iter_mut().for_each(|v| *v = 0.0);
+    for j in 0..d {
+        let col = &src[j * n..(j + 1) * n];
+        for (i, &v) in col.iter().enumerate() {
+            let t = v - c[labels[i] as usize * d + j];
+            dist[i] += t * t;
+        }
+    }
 }
 
 fn to_rmatrix(v: &[f64], nrow: usize, ncol: usize) -> RMatrix<f64> {
@@ -97,6 +120,7 @@ fn em_new(
     unused_threshold: f64,
     seed: f64,
     n_threads: i32,
+    fast: bool,
 ) -> Result<ExternalPtr<AnyState>> {
     let (k, d) = (init.nrows(), init.ncols());
     let epoch_rows: Vec<usize> = epoch_rows.iter().map(|&r| r as usize).collect();
@@ -116,9 +140,9 @@ fn em_new(
     let c: Vec<f64> = to_rows::<f64>(&init);
     let threads = n_threads.max(1) as usize;
     let st = if single {
-        AnyState::Single(State::new(c, k, d, n as usize, spherical, recipe, threads).map_err(Error::Other)?)
+        AnyState::Single(State::new(c, k, d, n as usize, spherical, recipe, threads, fast).map_err(Error::Other)?)
     } else {
-        AnyState::Double(State::new(c, k, d, n as usize, spherical, recipe, threads).map_err(Error::Other)?)
+        AnyState::Double(State::new(c, k, d, n as usize, spherical, recipe, threads, fast).map_err(Error::Other)?)
     };
     Ok(ExternalPtr::new(st))
 }
@@ -223,43 +247,50 @@ fn em_info(mut st: ExternalPtr<AnyState>) -> Robj {
 /// Nearest-centroid assignment for new data.
 /// @noRd
 #[extendr]
-fn em_assign(centers: RMatrix<f64>, x: RMatrix<f64>, spherical: bool, single: bool, n_threads: i32) -> Result<Robj> {
-    let (k, d) = (centers.nrows(), centers.ncols());
+fn em_assign(centers: RMatrix<f64>, x: RMatrix<f64>, spherical: bool, single: bool, n_threads: i32, fast: bool) -> Result<Robj> {
+    let d = centers.ncols();
     if x.ncols() != d {
         return err(format!("newdata has {} columns, centers have {}", x.ncols(), d));
     }
+    if single {
+        assign_rows(&centers, &to_rows::<f32>(&x), &x, spherical, n_threads, fast)
+    } else {
+        assign_rows(&centers, &to_rows::<f64>(&x), &x, spherical, n_threads, fast)
+    }
+}
+
+/// Assign the rows of `x` using its row-major copy already held in `data`
+/// (from em_data), so the final assignment of emeans() needs no second copy.
+/// @noRd
+#[extendr]
+fn em_assign_data(centers: RMatrix<f64>, data: ExternalPtr<AnyData>, x: RMatrix<f64>, spherical: bool, n_threads: i32, fast: bool) -> Result<Robj> {
+    let (n, d) = (x.nrows(), x.ncols());
+    let same = |dn: usize, dd: usize| dn == n && dd == d && centers.ncols() == d;
+    match &*data {
+        AnyData::Single(dt) if same(dt.n, dt.d) => assign_rows(&centers, &dt.x, &x, spherical, n_threads, fast),
+        AnyData::Double(dt) if same(dt.n, dt.d) => assign_rows(&centers, &dt.x, &x, spherical, n_threads, fast),
+        _ => err("data, x and centers do not match".into()),
+    }
+}
+
+/// Nearest-center labels (1-based) and distances for row-major `rows`, the
+/// compute-precision copy of the R matrix `x`.
+fn assign_rows<T: Float>(centers: &RMatrix<f64>, rows: &[T], x: &RMatrix<f64>, spherical: bool, n_threads: i32, fast: bool) -> Result<Robj> {
+    let (k, d) = (centers.nrows(), centers.ncols());
     let n = x.nrows();
-    let c = to_rows::<f64>(&centers);
+    let c = to_rows::<f64>(centers);
     let pool = build_pool(n_threads.max(1) as usize)?;
     let mut labels = vec![0i32; n];
     let mut dist = vec![0.0f64; n];
-    fn run<T: Float>(c: &[f64], k: usize, d: usize, spherical: bool, x: &RMatrix<f64>,
-                     labels: &mut [i32], dist: &mut [f64], pool: Option<&rayon::ThreadPool>) {
-        // Centers are used as given; spherical callers pass unit directions.
-        let mut snap = Snapshot::<T>::from_f64(c, k, d, false);
-        snap.spherical = spherical;
-        let rows = to_rows::<T>(x);
-        kernel::assign(&Rows { x: &rows, d, index: None }, &snap, labels, dist, pool);
-    }
-    if single {
-        run::<f32>(&c, k, d, spherical, &x, &mut labels, &mut dist, pool.as_ref());
-        if !spherical {
-            // Exact distances from f64 input
-            let src = x.data();
-            dist.iter_mut().for_each(|v| *v = 0.0);
-            for j in 0..d {
-                let col = &src[j * n..(j + 1) * n];
-                for (i, &v) in col.iter().enumerate() {
-                    let t = v - c[labels[i] as usize * d + j];
-                    dist[i] += t * t;
-                }
-            }
-        }
-    } else {
-        run::<f64>(&c, k, d, spherical, &x, &mut labels, &mut dist, pool.as_ref());
-    }
+    // Centers are used as given; spherical callers pass unit directions.
+    let mut snap = Snapshot::<T>::from_f64(&c, k, d, false, fast);
+    snap.spherical = spherical;
+    kernel::assign(&Rows { x: rows, d, index: None }, &snap, &mut labels, &mut dist, pool.as_ref());
     if spherical {
         dist.iter_mut().for_each(|v| *v *= -0.5);
+    } else if std::mem::size_of::<T>() != std::mem::size_of::<f64>() {
+        // Exact distances from f64 input
+        exact_dist(x.data(), n, d, &c, &labels, &mut dist);
     }
     let labels: Vec<i32> = labels.iter().map(|&l| l + 1).collect();
     Ok(list!(cluster = labels, distance = dist).into())
@@ -307,5 +338,6 @@ extendr_module! {
     fn em_labels;
     fn em_info;
     fn em_assign;
+    fn em_assign_data;
     fn em_sample;
 }

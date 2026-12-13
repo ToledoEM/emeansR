@@ -257,3 +257,52 @@ test_that("print truncates sizes beyond 20 clusters", {
   fit <- emeans(blobs(2000, 3, 25), 25, nepochs = 1, n_threads = 1)
   expect_output(print(fit), "\\.\\.\\.")
 })
+
+test_that("gemm = 'fast' matches the builtin kernel on separated data", {
+  x <- blobs(3000, 5, 6)
+  for (precision in c("double", "single")) {
+    a <- emeans(x, 6, nepochs = 3, precision = precision, n_threads = 2)
+    b <- emeans(x, 6, nepochs = 3, precision = precision, n_threads = 2, gemm = "fast")
+    expect_identical(a$gemm, "builtin")
+    expect_identical(b$gemm, "fast")
+    expect_identical(a$cluster, b$cluster)
+    expect_equal(a$centers, b$centers, tolerance = 1e-6)
+    expect_identical(predict(b, x, n_threads = 1), b$cluster)
+    expect_identical(predict(a, x, n_threads = 1, gemm = "fast"), a$cluster)
+  }
+  sph <- x / sqrt(rowSums(x^2))
+  s1 <- emeans(sph, 6, nepochs = 2, spherical = TRUE, n_threads = 1)
+  s2 <- emeans(sph, 6, nepochs = 2, spherical = TRUE, n_threads = 1, gemm = "fast")
+  expect_identical(s1$cluster, s2$cluster)
+})
+
+test_that("gemm comes from the option and is validated", {
+  x <- blobs(500, 3, 3)
+  old <- options(emeansR.gemm = "fast")
+  on.exit(options(old))
+  expect_identical(emeans(x, 3, nepochs = 1, n_threads = 1)$gemm, "fast")
+  expect_error(emeans(x, 3, nepochs = 1, n_threads = 1, gemm = "blas"), "should be one of")
+})
+
+test_that("final assignment with a training subset uses the fast kernel", {
+  x <- blobs(2000, 3, 4)
+  fit <- emeans(x, 4, nepochs = 2, max_points_per_centroid = 100, n_threads = 1, gemm = "fast")
+  expect_false(anyNA(fit$cluster))
+  expect_identical(fit$cluster, predict(fit, x, n_threads = 1))
+})
+
+test_that("streaming accepts gemm and the result predicts with it", {
+  x <- blobs(1200, 3, 3)
+  s <- emeans_stream(nrow(x), x[1:3, ], nepochs = 1, n_threads = 1, gemm = "fast")
+  st <- emeans_stream_status(s)
+  while (st$expected_batch > 0) {
+    b <- st$epoch_done_rows
+    emeans_accumulate(s, x[b + seq_len(st$expected_batch), , drop = FALSE])
+    emeans_update(s)
+    st <- emeans_stream_status(s)
+  }
+  emeans_end_epoch(s)
+  fit <- emeans_finalize(s)
+  expect_identical(fit$gemm, "fast")
+  expect_length(predict(fit, x, n_threads = 1), nrow(x))
+})
