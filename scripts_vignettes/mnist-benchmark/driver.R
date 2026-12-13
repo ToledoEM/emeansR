@@ -3,8 +3,9 @@
 # Safeguard: a run longer than 15 min is killed and saved with status "timeout".
 # Skip rule: after a timeout/oom, larger n and remaining seeds of that (method, k) are "skipped".
 # Resumes: run_ids already in runs.csv (any status but error) are not rerun.
-# Usage: caffeinate -ims Rscript driver.R [--smoke]   (from any directory, after prepare.R)
-#   Reads and writes out/ (out-smoke/ with --smoke) next to this script.
+# Usage: caffeinate -ims Rscript driver.R [--smoke] [--out <dir>]   (from any directory, after prepare.R)
+#   Reads and writes out/ (out-smoke/ with --smoke) next to this script, or <dir> with --out
+#   (input data are then read from <dir>/data).
 #   Several workers: run one driver per worker with --worker <i>; each claims the next run
 #   (atomic mkdir in tmp/claims) and appends results under a lock. Trash tmp/claims before a launch.
 
@@ -15,7 +16,8 @@ worker <- if ("--worker" %in% argv) argv[which(argv == "--worker") + 1] else "1"
 script <- sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE))
 here <- if (length(script)) dirname(normalizePath(script)) else getwd()
 source(file.path(here, "methods.R"))
-out <- file.path(here, if (smoke) "out-smoke" else "out")
+out <- if ("--out" %in% argv) normalizePath(argv[which(argv == "--out") + 1]) else file.path(here, if (smoke) "out-smoke" else "out")
+data_dir <- if ("--out" %in% argv) file.path(out, "data") else file.path(here, "out", "data")
 dir.create(file.path(out, "tmp", "claims"), recursive = TRUE, showWarnings = FALSE)
 
 # Time limit, lock, claim and log helpers
@@ -145,7 +147,7 @@ for (id in todo) {
   time_file <- file.path(out, "tmp", paste0(id, ".time"))
   t0 <- Sys.time()
   status <- system2("/usr/bin/time",
-                    c("-l", "gtimeout", "-k", "30", cfg$timeout_s, "Rscript", file.path(here, "run-one.R"), out, id),
+                    c("-l", "gtimeout", "-k", "30", cfg$timeout_s, "Rscript", file.path(here, "run-one.R"), out, id, data_dir),
                     stdout = time_file, stderr = time_file)
   wall <- as.numeric(difftime(Sys.time(), t0, units = "secs"))
   txt <- readLines(time_file, warn = FALSE)

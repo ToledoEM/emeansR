@@ -1,5 +1,5 @@
 # Run ONE benchmark configuration in a fresh R process (raw pixels).
-# Usage: Rscript run-one.R <out_dir> <run_id>
+# Usage: Rscript run-one.R <out_dir> <run_id> [data_dir]
 # Reads <out_dir>/grid.rds; writes <out_dir>/results/<run_id>.rds plus labels/centers files.
 # Hierarchical runs build the tree once and give one result row per k.
 args <- commandArgs(TRUE)
@@ -9,8 +9,8 @@ here <- dirname(normalizePath(sub("^--file=", "", grep("^--file=", commandArgs(F
 source(file.path(here, "methods.R"))
 
 cfg <- as.list(readRDS(file.path(out, "grid.rds"))[run_id, ])
-# Input data written by prepare.R, next to this script
-data_dir <- file.path(here, "out", "data")
+# Input data written by prepare.R, next to this script unless given
+data_dir <- if (length(args) >= 3) args[3] else file.path(here, "out", "data")
 x <- readRDS(file.path(data_dir, sprintf("raw_n%d.rds", cfg$n)))
 truth <- readRDS(file.path(data_dir, "labels.rds"))[readRDS(file.path(data_dir, "subsets.rds"))[[as.character(cfg$n)]]]
 m <- methods[[cfg$method]]
