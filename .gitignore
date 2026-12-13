@@ -1,7 +1,5 @@
 # --- Development notes and AI assistant files (never part of the repo) ---
 .dev/
-CLAUDE*.md
-.claude/
 
 # --- Rust build (src/rust) ---
 src/rust/target/

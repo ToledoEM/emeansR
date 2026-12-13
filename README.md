@@ -44,6 +44,7 @@ Other features:
 
 - `spherical = TRUE` clusters unit vectors by cosine similarity.
 - `precision = "single"` computes distances in float32.
+- `gemm` picks the matrix product behind the distances. `"builtin"` (the default) is the package's own kernel and gives the same result on every CPU. `"fast"` uses Apple Accelerate on macOS and the `gemm` crate on Linux and Windows; it is several times faster with many clusters, and in single precision a few labels can change where two centroids are almost tied. Set it per call (`emeans(x, k, gemm = "fast")`) or for the session (`options(emeansR.gemm = "fast")`); `predict()` uses the mode of the fit.
 - `max_points_per_centroid` trains on a random subset, as `faiss.Kmeans` does.
 - `emeans_stream()` and its companions train on data supplied in chunks, for data that does not fit in memory.
 - `emeans_recipe()` shows the batch size and step size the scaling laws pick.
@@ -54,7 +55,7 @@ Median time to a `k`-cluster partition for `emeans()`, `kmeans()`, `hclust()` an
 
 ![Median seconds to a k-cluster partition by method and data size, log scales](man/figures/README-benchmark-time.png)
 
-With 256 clusters, `emeans()` is 12 to 26 times faster than `kmeans()` (26 times at n = 500,000) at similar quality. With 20 well-separated clusters it is the fastest method, but `hclust()` and `Mclust()` find better partitions. The [benchmark article](https://toledoem.github.io/emeansR/articles/benchmark.html) has the quality results and caveats.
+With 256 clusters, multi-threaded `emeans()` is 17 to 40 times faster than `kmeans()` with the default `gemm = "builtin"` (40 times at n = 500,000), and 21 to 46 times with `gemm = "fast"`, at similar quality. With 20 well-separated clusters it is the fastest method, but `hclust()` and `Mclust()` find better partitions. The [benchmark article](https://toledoem.github.io/emeansR/articles/benchmark.html) has the quality results and caveats.
 
 ## MNIST benchmark
 
@@ -62,11 +63,19 @@ Elapsed time against subset size on the raw MNIST pixels (784 columns, up to 70,
 
 ![Elapsed time against subset size for each method at k = 10, 100 and 1000, log scales](man/figures/README-mnist-benchmark-time.png)
 
-On all 70,000 images, `emeans()` in single precision took 1.1, 1.7 and 7.9 s for 10, 100 and 1,000 clusters, and `kmeans()` with Hartigan-Wong took 18, 69 and 306 s, for almost the same inertia. The [MNIST benchmark article](https://toledoem.github.io/emeansR/articles/mnist-benchmark.html) covers memory, partition quality, UMAPs of the clusters and the centroids as images.
+On all 70,000 images, `emeans()` in single precision took 1.1, 1.7 and 7.8 s for 10, 100 and 1,000 clusters with the default `gemm = "builtin"`, and 1.0, 1.1 and 1.8 s with `gemm = "fast"`, while `kmeans()` with Hartigan-Wong took 18, 69 and 306 s, for almost the same inertia. The [MNIST benchmark article](https://toledoem.github.io/emeansR/articles/mnist-benchmark.html) covers memory, partition quality, UMAPs of the clusters and the centroids as images.
+
+## Other e-means implementations
+
+Run time on all 70,000 MNIST images against the number of clusters for emeansR and four other e-means implementations (faiss `contrib/e_means` in Python, the Rust library samhvw8/emeans, the coatless-rpkg and CRAN `emeans` packages), one thread, 3 seeds, on an Apple M2 and an Intel i7-7560U.
+
+![Run time against the number of clusters for each e-means implementation on the Apple M2 and the Intel CPU, log scales](man/figures/README-impl-benchmark-time.png)
+
+At 1,000 clusters on the M2, emeansR in single precision took 7.9 s with `gemm = "builtin"` and 1.8 s with `gemm = "fast"`; faiss took 2.7 s, the Rust library 1.2 s, the coatless-rpkg package 6.6 s and the CRAN package 30.3 s. The [implementation comparison](https://toledoem.github.io/emeansR/articles/impl-benchmark.html) covers both CPUs, memory, agreement between implementations and reproducibility across CPUs.
 
 ## Single-cell data
 
-On 73,042 mouse cells from GEO [GSE233163](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE233163) (20 principal components, Apple M2, 7 cores for both methods), Seurat's neighbour graph plus Louvain at 14 resolutions took 82.0 s. `emeans()` at the same 14 cluster counts took 0.9 s, and a five-level bisecting tree (31 clusters) took 0.2 s.
+On 73,042 mouse cells from GEO [GSE233163](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE233163) (20 principal components, Apple M2, 7 cores for both methods), Seurat's neighbour graph plus Louvain at 14 resolutions took 78.8 s. `emeans()` at the same 14 cluster counts took 0.9 s, and a five-level bisecting tree (31 clusters) took 0.2 s, with either `gemm` mode.
 
 ![Seconds per partition and for the whole sweep, Seurat Louvain against emeans, on 73,042 cells](man/figures/README-single-cell-time.png)
 

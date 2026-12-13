@@ -33,10 +33,12 @@ library(ggplot2)
 
 
 
-- Machine: Apple M2, 8 physical cores; R 4.6.1.
-- Packages: emeansR 0.1.0, mclust 6.1.3.
-- `emeans()` runs with 3 epochs, on 1 thread and on 7 threads.
-  Every other method is single-threaded.
+- Machine: Apple M2, 8 physical cores; R 4.6.2.
+- Packages: emeansR 0.2.0, mclust 6.1.4.
+- `emeans()` runs with 3 epochs, on 1 thread and on 7 threads,
+  in both modes of the `gemm` argument: `"builtin"` (the default, the
+  package's own kernel) and `"fast"` (Apple Accelerate on macOS, the `gemm`
+  crate elsewhere). Every other method is single-threaded.
 
 Two scenarios, both Gaussian blobs (centers uniform in [-10, 10],
 within-cluster standard deviation 2), with `k` equal to the true number of
@@ -71,8 +73,10 @@ the timing.
 ``` r
 methods <- tribble(
   ~method,                 ~max_n, ~fit,
-  "emeans, 1 thread",      Inf, function(x, k, s) emeans(x, k, nepochs = 3, seed = s, n_threads = 1)$cluster,
-  "emeans, multi-thread",  Inf, function(x, k, s) emeans(x, k, nepochs = 3, seed = s, n_threads = threads)$cluster,
+  "emeans builtin, 1 thread",     Inf, function(x, k, s) emeans(x, k, nepochs = 3, seed = s, n_threads = 1, gemm = "builtin")$cluster,
+  "emeans builtin, multi-thread", Inf, function(x, k, s) emeans(x, k, nepochs = 3, seed = s, n_threads = threads, gemm = "builtin")$cluster,
+  "emeans fast, 1 thread",        Inf, function(x, k, s) emeans(x, k, nepochs = 3, seed = s, n_threads = 1, gemm = "fast")$cluster,
+  "emeans fast, multi-thread",    Inf, function(x, k, s) emeans(x, k, nepochs = 3, seed = s, n_threads = threads, gemm = "fast")$cluster,
   "kmeans Lloyd",          Inf, function(x, k, s) { set.seed(s); suppressWarnings(kmeans(x, k, iter.max = 25, algorithm = "Lloyd"))$cluster },
   "kmeans Hartigan-Wong",  Inf, function(x, k, s) { set.seed(s); suppressWarnings(kmeans(x, k, iter.max = 25))$cluster },
   "hclust ward.D2",        1e4, function(x, k, s) cutree(hclust(dist(x), method = "ward.D2"), k),
@@ -124,8 +128,9 @@ raw <- bind_rows(
                seeds_for = \(n) if (n > 1e5) 1:3 else 1:5)
 )
 run_minutes <- as.numeric(difftime(Sys.time(), started, units = "mins"))
-write.csv(raw, "../../.dev/articles/benchmark-results.csv", row.names = FALSE)
 ```
+
+
 
 
 ``` r
@@ -140,14 +145,15 @@ results <- raw |>
   ungroup()
 ```
 
-The full benchmark took 5.6 minutes.
+The full benchmark took 5.8 minutes.
 
 ## Time
 
 
 ``` r
 method_colours <- c(
-  "emeans, 1 thread" = "#7fb3d5", "emeans, multi-thread" = "#1f4e79",
+  "emeans builtin, 1 thread" = "#7fb3d5", "emeans builtin, multi-thread" = "#1f4e79",
+  "emeans fast, 1 thread" = "#76d7c4", "emeans fast, multi-thread" = "#117a65",
   "kmeans Lloyd" = "#e59866", "kmeans Hartigan-Wong" = "#a04000",
   "hclust ward.D2" = "#7d8c4a", "Mclust EII" = "#8e44ad"
 )
@@ -168,19 +174,26 @@ ggplot(results, aes(n, seconds, colour = method)) +
 
 
 
-In scenario A at n = 10,000, multi-threaded `emeans()` takes
+In scenario A at n = 10,000, multi-threaded `emeans()` with the default
+`gemm = "builtin"` takes
 0.004 s, against
 0.016 s for the default `kmeans()`,
 1.9 s for `hclust()` and
-1.6 s for `Mclust()`. At a
-million points it takes 0.38 s, against
+1.7 s for `Mclust()`. At a
+million points it takes 0.3 s, against
 1.7 s for `kmeans()`.
 
 In scenario B at n = 500,000, `emeans()` takes
-0.6 s on 7 threads and
-1.6 s on one, against
+0.4 s on 7 threads and
+1.2 s on one, against
 16 s for `kmeans()`: a
-26-fold speed-up.
+40-fold speed-up. With `gemm = "fast"` it
+takes 0.34 s on 7 threads and
+0.72 s on one
+(46-fold). In scenario A, with 20 clusters
+in 16 dimensions, the fast mode takes
+0.29 s at a million points against
+0.3 s for the builtin kernel.
 
 
 ``` r
@@ -196,26 +209,34 @@ results |>
 
 
 
-|scenario           |n         |method               | seconds| speed-up vs kmeans|MSE (median, range) |   ARI|
-|:------------------|:---------|:--------------------|-------:|------------------:|:-------------------|-----:|
-|A: k = 20, d = 16  |10,000    |emeans, 1 thread     |   0.004|                4.0|94.7 (75.1-123.0)   | 0.875|
-|A: k = 20, d = 16  |10,000    |emeans, multi-thread |   0.004|                4.0|94.7 (75.1-123.0)   | 0.875|
-|A: k = 20, d = 16  |10,000    |kmeans Hartigan-Wong |   0.016|                1.0|98.3 (89.9-104.3)   | 0.869|
-|A: k = 20, d = 16  |10,000    |kmeans Lloyd         |   0.030|                0.5|98.3 (89.9-104.3)   | 0.869|
-|A: k = 20, d = 16  |10,000    |Mclust EII           |   1.647|                0.0|64.2 (64.2-64.2)    | 1.000|
-|A: k = 20, d = 16  |10,000    |hclust ward.D2       |   1.883|                0.0|64.2 (64.2-64.2)    | 1.000|
-|A: k = 20, d = 16  |1,000,000 |emeans, multi-thread |   0.377|                4.4|114.1 (88.6-124.1)  | 0.778|
-|A: k = 20, d = 16  |1,000,000 |emeans, 1 thread     |   0.478|                3.5|114.1 (88.6-124.1)  | 0.778|
-|A: k = 20, d = 16  |1,000,000 |kmeans Hartigan-Wong |   1.652|                1.0|116.4 (101.8-133.4) | 0.767|
-|A: k = 20, d = 16  |1,000,000 |kmeans Lloyd         |   3.591|                0.5|115.5 (94.5-133.4)  | 0.768|
-|B: k = 256, d = 32 |10,000    |emeans, multi-thread |   0.019|               13.6|209.7 (186.3-217.7) | 0.831|
-|B: k = 256, d = 32 |10,000    |emeans, 1 thread     |   0.030|                8.6|209.7 (186.3-217.7) | 0.831|
-|B: k = 256, d = 32 |10,000    |kmeans Hartigan-Wong |   0.259|                1.0|227.6 (206.5-231.3) | 0.805|
-|B: k = 256, d = 32 |10,000    |kmeans Lloyd         |   0.301|                0.9|230.7 (209.7-234.6) | 0.797|
-|B: k = 256, d = 32 |500,000   |emeans, multi-thread |   0.601|               26.2|221.2 (205.0-234.1) | 0.800|
-|B: k = 256, d = 32 |500,000   |emeans, 1 thread     |   1.629|                9.6|221.2 (205.0-234.1) | 0.800|
-|B: k = 256, d = 32 |500,000   |kmeans Hartigan-Wong |  15.718|                1.0|217.6 (212.3-236.6) | 0.822|
-|B: k = 256, d = 32 |500,000   |kmeans Lloyd         |  47.198|                0.3|221.2 (209.9-237.4) | 0.815|
+|scenario           |n         |method                       | seconds| speed-up vs kmeans|MSE (median, range) |   ARI|
+|:------------------|:---------|:----------------------------|-------:|------------------:|:-------------------|-----:|
+|A: k = 20, d = 16  |10,000    |emeans builtin, multi-thread |   0.004|                4.0|94.7 (75.1-123.0)   | 0.875|
+|A: k = 20, d = 16  |10,000    |emeans builtin, 1 thread     |   0.005|                3.2|94.7 (75.1-123.0)   | 0.875|
+|A: k = 20, d = 16  |10,000    |emeans fast, 1 thread        |   0.005|                3.2|94.7 (75.1-123.0)   | 0.875|
+|A: k = 20, d = 16  |10,000    |emeans fast, multi-thread    |   0.005|                3.2|94.7 (75.1-123.0)   | 0.875|
+|A: k = 20, d = 16  |10,000    |kmeans Hartigan-Wong         |   0.016|                1.0|98.3 (89.9-104.3)   | 0.869|
+|A: k = 20, d = 16  |10,000    |kmeans Lloyd                 |   0.030|                0.5|98.3 (89.9-104.3)   | 0.869|
+|A: k = 20, d = 16  |10,000    |Mclust EII                   |   1.658|                0.0|64.2 (64.2-64.2)    | 1.000|
+|A: k = 20, d = 16  |10,000    |hclust ward.D2               |   1.896|                0.0|64.2 (64.2-64.2)    | 1.000|
+|A: k = 20, d = 16  |1,000,000 |emeans fast, multi-thread    |   0.292|                5.7|114.1 (88.6-124.1)  | 0.778|
+|A: k = 20, d = 16  |1,000,000 |emeans builtin, multi-thread |   0.296|                5.6|114.1 (88.6-124.1)  | 0.778|
+|A: k = 20, d = 16  |1,000,000 |emeans builtin, 1 thread     |   0.460|                3.6|114.1 (88.6-124.1)  | 0.778|
+|A: k = 20, d = 16  |1,000,000 |emeans fast, 1 thread        |   0.517|                3.2|114.1 (88.6-124.1)  | 0.778|
+|A: k = 20, d = 16  |1,000,000 |kmeans Hartigan-Wong         |   1.664|                1.0|116.4 (101.8-133.4) | 0.767|
+|A: k = 20, d = 16  |1,000,000 |kmeans Lloyd                 |   3.603|                0.5|115.5 (94.5-133.4)  | 0.768|
+|B: k = 256, d = 32 |10,000    |emeans fast, multi-thread    |   0.012|               21.3|209.7 (186.3-217.7) | 0.831|
+|B: k = 256, d = 32 |10,000    |emeans fast, 1 thread        |   0.014|               18.3|209.7 (186.3-217.7) | 0.831|
+|B: k = 256, d = 32 |10,000    |emeans builtin, multi-thread |   0.015|               17.1|209.7 (186.3-217.7) | 0.831|
+|B: k = 256, d = 32 |10,000    |emeans builtin, 1 thread     |   0.024|               10.7|209.7 (186.3-217.7) | 0.831|
+|B: k = 256, d = 32 |10,000    |kmeans Hartigan-Wong         |   0.256|                1.0|227.6 (206.5-231.3) | 0.805|
+|B: k = 256, d = 32 |10,000    |kmeans Lloyd                 |   0.299|                0.9|230.7 (209.7-234.6) | 0.797|
+|B: k = 256, d = 32 |500,000   |emeans fast, multi-thread    |   0.344|               45.5|221.2 (205.0-234.1) | 0.800|
+|B: k = 256, d = 32 |500,000   |emeans builtin, multi-thread |   0.395|               39.7|221.2 (205.0-234.1) | 0.800|
+|B: k = 256, d = 32 |500,000   |emeans fast, 1 thread        |   0.720|               21.8|221.2 (205.0-234.1) | 0.800|
+|B: k = 256, d = 32 |500,000   |emeans builtin, 1 thread     |   1.229|               12.7|221.2 (205.0-234.1) | 0.800|
+|B: k = 256, d = 32 |500,000   |kmeans Hartigan-Wong         |  15.668|                1.0|217.6 (212.3-236.6) | 0.822|
+|B: k = 256, d = 32 |500,000   |kmeans Lloyd                 |  46.946|                0.3|221.2 (209.9-237.4) | 0.815|
 
 
 
@@ -262,7 +283,7 @@ and sometimes worse than `kmeans()`. If the data are small enough for
 starts and keep the best.
 
 In scenario B, with many clusters, e-means is much faster at similar
-quality. At n = 500,000 it takes 0.6 s
+quality. At n = 500,000 it takes 0.4 s
 against 16 s for `kmeans()`, with median
 MSE 221.2 against
 217.6
@@ -293,6 +314,6 @@ noise floor of d × sd² (64 in A, 128 in B).
 
 
 ```
-#> R version 4.6.1 (2026-06-24)
-#> macOS Golden Gate 27.2
+#> R version 4.6.2 (2026-10-29)
+#> macOS Golden Gate 27.2.1
 ```

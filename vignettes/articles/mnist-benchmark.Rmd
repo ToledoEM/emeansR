@@ -23,8 +23,9 @@ library(aricode)
 ```
 
 
+
+
 ``` r
-out <- ".dev/bench/mnist/out"
 env <- readRDS(file.path(out, "env.rds"))
 runs <- read_csv(file.path(out, "runs.csv"), show_col_types = FALSE)
 trace <- read_csv(file.path(out, "emeans_trace.csv"), show_col_types = FALSE)
@@ -41,6 +42,7 @@ read_centers <- function(run_id) readRDS(file.path(out, "centers", paste0(run_id
 ``` r
 method_key <- c(
   emeans_single = "e-means (single)", emeans_double = "e-means (double)",
+  emeans_fast_single = "e-means fast (single)", emeans_fast_double = "e-means fast (double)",
   kmeans_hw = "kmeans Hartigan-Wong", kmeans_lloyd = "kmeans Lloyd",
   clusterr_kmeans = "ClusterR KMeans", clusterr_minibatch = "ClusterR mini-batch",
   clara = "clara", mclust_eii = "Mclust EII",
@@ -50,7 +52,7 @@ method_key <- c(
 # Colours from MetBrewer "Signac" (methods) and "Redon" (digits), picked so that methods of the
 # same kind, and digits that sit next to each other on the UMAP, get distinct colours.
 signac <- as.character(met.brewer("Signac", 14))
-pal_method <- set_names(signac[c(3, 2, 12, 11, 13, 14, 5, 6, 9, 10, 7, 4)], method_key)
+pal_method <- set_names(signac[c(3, 2, 1, 8, 12, 11, 13, 14, 5, 6, 9, 10, 7, 4)], method_key)
 redon <- as.character(met.brewer("Redon", 12))
 pal_digit <- set_names(redon[c(6, 1, 11, 2, 9, 5, 8, 12, 3, 4)], 0:9)
 pal_status <- c(ok = "#3B7C70", timeout = "#CE9642", skipped = "#B6B6B6", "not run" = "#F0F0F0")
@@ -63,7 +65,7 @@ scale_n <- scale_x_log10(breaks = c(5e3, 1e4, 2e4, 3e4, 7e4),
 
 # One row per run. The e-means epoch sweep (nepochs != 5) is kept apart.
 runs <- runs |>
-  mutate(variant = if_else(method == "emeans", paste0("emeans_", precision), method),
+  mutate(variant = if_else(method %in% c("emeans", "emeans_fast"), paste0(method, "_", precision), method),
          variant = factor(method_key[variant], levels = method_key))
 bench <- filter(runs, method != "emeans" | nepochs == 5)
 ```
@@ -79,7 +81,7 @@ bench <- filter(runs, method != "emeans" | nepochs == 5)
 |OS             |macOS 27.2.1                                        |
 |R              |R version 4.6.1 (2026-06-24)                        |
 |BLAS           |libRblas.0.dylib                                    |
-|emeansR commit |1d7c539                                             |
+|emeansR commit |765a14e                                             |
 |Input          |raw 784 pixels scaled 0-1                           |
 |Threads        |1 per run, runs one at a time                       |
 |Time limit     |15 minutes per run                                  |
@@ -92,7 +94,7 @@ The partitioning methods run with seeds 1, 2 and 3. A run longer than 15 minutes
 
 | Function | Settings | Algorithm |
 |---|---|---|
-| `emeansR::emeans()` | `nepochs = 5`, `precision = "single"` and `"double"` | Bessa et al. (2026) |
+| `emeansR::emeans()` | `nepochs = 5`, `precision = "single"` and `"double"`, `gemm = "builtin"` (default) and `"fast"` | Bessa et al. (2026) |
 | `stats::kmeans()` | Hartigan-Wong and Lloyd, `iter.max = 100`, `nstart = 1` | Hartigan and Wong (1979); Lloyd (1982) |
 | `ClusterR::KMeans_rcpp()` | k-means++ start, `max_iters = 100` | Lloyd (1982); Arthur and Vassilvitskii (2007) |
 | `ClusterR::MiniBatchKmeans()` | batch of 1,024 rows, k-means++ start, `max_iters = 100` | Sculley (2010) |
@@ -106,15 +108,15 @@ The package versions used for the runs:
 
 
 
-|Package     |Version |Methods                                         |
-|:-----------|:-------|:-----------------------------------------------|
-|ClusterR    |1.3.7   |ClusterR KMeans, ClusterR mini-batch            |
-|cluster     |2.1.8.3 |clara                                           |
-|emeansR     |0.1.0   |e-means (double), e-means (single)              |
-|fastcluster |1.3.0   |fastcluster hclust, fastcluster vector          |
-|flashClust  |1.1.4   |flashClust Ward                                 |
-|mclust      |6.1.3   |Mclust EII                                      |
-|stats       |4.6.1   |kmeans Hartigan-Wong, kmeans Lloyd, hclust Ward |
+|Package     |Version |Methods                                                                          |
+|:-----------|:-------|:--------------------------------------------------------------------------------|
+|ClusterR    |1.3.7   |ClusterR KMeans, ClusterR mini-batch                                             |
+|cluster     |2.1.8.3 |clara                                                                            |
+|emeansR     |0.2.0   |e-means fast (double), e-means fast (single), e-means (double), e-means (single) |
+|fastcluster |1.3.0   |fastcluster hclust, fastcluster vector                                           |
+|flashClust  |1.1.4   |flashClust Ward                                                                  |
+|mclust      |6.1.3   |Mclust EII                                                                       |
+|stats       |4.6.1   |kmeans Hartigan-Wong, kmeans Lloyd, hclust Ward                                  |
 
 
 
@@ -181,7 +183,7 @@ ggplot(status_grid, aes(factor(n), fct_rev(variant), fill = status)) +
 
 
 
-Of 368 planned runs (12 more for the e-means epoch sweep below), 338 finished, 6 hit the time limit and the rest were skipped after a timeout. The timeouts were:
+Of 458 planned runs (12 more for the e-means epoch sweep below), 428 finished, 6 hit the time limit and the rest were skipped after a timeout. The timeouts were:
 
 
 
@@ -235,7 +237,7 @@ ggplot(timing, aes(n, med, colour = variant, fill = variant)) +
 
 
 
-On all 70,000 images `emeans()` in single precision took 1.1, 1.7 and 7.9 seconds for 10, 100 and 1,000 clusters. `kmeans()` with the default Hartigan-Wong algorithm took 18, 69 and 306 seconds. The next plot divides each method's median time by the time of `emeans()` in single precision.
+On all 70,000 images `emeans()` in single precision took 1.1, 1.7 and 7.8 seconds for 10, 100 and 1,000 clusters with the default `gemm = "builtin"`, and 1.0, 1.1 and 1.8 seconds with `gemm = "fast"`, which hands the distance products to Apple Accelerate. `kmeans()` with the default Hartigan-Wong algorithm took 18, 69 and 306 seconds. The next plot divides each method's median time by the time of `emeans()` in single precision.
 
 
 <details><summary>Show code</summary>
@@ -517,7 +519,7 @@ p1 + p2
 
 
 
-One epoch takes 1.1 seconds and reaches an inertia of 28.19; ten take 4.6 seconds for 27.99. Hartigan-Wong reaches 27.94 in 69 seconds.
+One epoch takes 1.1 seconds and reaches an inertia of 28.19; ten take 4.2 seconds for 27.99. Hartigan-Wong reaches 27.94 in 69 seconds.
 
 ### Objective and balance per epoch
 

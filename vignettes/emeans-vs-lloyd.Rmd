@@ -118,13 +118,18 @@ race <- function(x, k, seed = 0) {
     km <- suppressWarnings(kmeans(x, init, iter.max = ITERS_LLOYD, algorithm = "Lloyd"))
   )[["elapsed"]]
   t_em <- system.time(
-    em <- emeans(x, init, nepochs = EPOCHS_EMEANS, seed = seed + 1)
+    em <- emeans(x, init, nepochs = EPOCHS_EMEANS, seed = seed + 1, gemm = "builtin")
+  )[["elapsed"]]
+  t_fast <- system.time(
+    fast <- emeans(x, init, nepochs = EPOCHS_EMEANS, seed = seed + 1, gemm = "fast")
   )[["elapsed"]]
   tibble(
     lloyd_loss = km$tot.withinss / nrow(x),
     emeans_loss = em$tot.withinss / nrow(x),
+    emeans_fast_loss = fast$tot.withinss / nrow(x),
     lloyd_s = t_lloyd,
-    emeans_s = t_em
+    emeans_s = t_em,
+    emeans_fast_s = t_fast
   )
 }
 
@@ -143,7 +148,10 @@ knitr::kable(results, digits = 4)
 ```
 
 A negative last column means e-means reached a lower loss than Lloyd at 25
-passes, using a third of the passes.
+passes, using a third of the passes. `emeans()` runs in both modes of its
+`gemm` argument: `"builtin"` (the default, the `emeans_` columns) and
+`"fast"` (Apple Accelerate on macOS, the `gemm` crate elsewhere; the
+`emeans_fast_` columns).
 
 ```{r race-plot, fig.height = 3}
 results |>

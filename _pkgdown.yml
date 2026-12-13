@@ -48,6 +48,8 @@ navbar:
         - text: -------
         - text: All articles
           href: articles/index.html
+    - text: Changelog
+      href: news/index.html
 reference:
   - title: Clustering
     contents:
