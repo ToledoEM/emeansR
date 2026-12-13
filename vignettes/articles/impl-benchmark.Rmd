@@ -20,8 +20,9 @@ library(scales)
 ```
 
 
+
+
 ``` r
-base <- ".dev/bench/impl"
 out <- file.path(base, "out")
 cpus <- file.path(base, "out-cpus")
 envs <- readRDS(file.path(cpus, "env_cpu.rds"))
@@ -42,11 +43,12 @@ read_centers <- function(id) {
 ``` r
 variant_key <- c(
   emeansr_single = "emeansR (single)", emeansr_double = "emeansR (double)",
+  emeansr_single_fast = "emeansR fast (single)", emeansr_double_fast = "emeansR fast (double)",
   faiss = "faiss e_means (Python)", rust = "emeans (Rust)",
   coatless = "emeans (coatless-rpkg)", cran = "emeans (CRAN)"
 )
 # ColorBrewer Set1 without its yellow, which is hard to see on white
-set1 <- c("#E41A1C", "#377EB8", "#4DAF4A", "#984EA3", "#FF7F00", "#A65628")
+set1 <- c("#E41A1C", "#377EB8", "#F781BF", "#00BFC4", "#4DAF4A", "#984EA3", "#FF7F00", "#A65628")
 pal <- set_names(set1, variant_key)
 cpu_levels <- names(envs)
 pal_cpu <- set_names(c("#377EB8", "#E41A1C"), cpu_levels)
@@ -84,7 +86,7 @@ On both machines every run used one thread (OMP, vecLib, OpenBLAS, Rayon and MKL
 
 | Implementation | Source | Core | Call | Distances in |
 |---|---|---|---|---|
-| emeansR | this package, commit da319c9 | Rust | `emeans(x, k, nepochs = 5, seed = s, n_threads = 1, precision = "single"/"double")` | float32 or float64 |
+| emeansR | this package, commit 765a14e | Rust | `emeans(x, k, nepochs = 5, seed = s, n_threads = 1, precision = "single"/"double")` | float32 or float64 |
 | faiss `e_means` | `faiss/contrib/e_means` (Python), with faiss-cpu for the nearest-centroid search | Python, faiss C++ | `NumpyEmeans(d, k, nepochs = 5, seed = s)`, then `train()` and `assign()` | float32 |
 | emeans (Rust) | [samhvw8/emeans](https://github.com/samhvw8/emeans), commit 3ddab0e, Python binding | Rust | `emeans.train(x, k, seed = s, nepochs = 5)`, then `emeans.assign()` | float32 |
 | emeans (coatless-rpkg) | [coatless-rpkg/emeans](https://github.com/coatless-rpkg/emeans), commit a67ceee | C++ (RcppArmadillo) | `set.seed(s); emeans(x, k, nepochs = 5, threads = 1)` | float64 |
@@ -96,8 +98,10 @@ The CRAN package has its own defaults (`epochs = 3`, `nstart = 10`, which keeps 
 
 |Implementation         |Package               |Version |Called from |
 |:----------------------|:---------------------|:-------|:-----------|
-|emeansR (single)       |emeansR               |0.1.0   |R           |
-|emeansR (double)       |emeansR               |0.1.0   |R           |
+|emeansR (single)       |emeansR               |0.2.0   |R           |
+|emeansR (double)       |emeansR               |0.2.0   |R           |
+|emeansR fast (single)  |emeansR               |0.2.0   |R           |
+|emeansR fast (double)  |emeansR               |0.2.0   |R           |
 |faiss e_means (Python) |faiss contrib/e_means |1.14.3  |Python      |
 |emeans (Rust)          |emeans (Rust)         |0.1.0   |Python      |
 |emeans (coatless-rpkg) |emeans                |0.1.0   |R           |
@@ -117,16 +121,22 @@ e-means sets the batch size and the starting step `alpha0` from `n`, `k`, `d` an
 |----:|:----------------------|----------:|--------:|-----:|
 |   10|emeansR (single)       |       4096| 1.000000|    90|
 |   10|emeansR (double)       |       4096| 1.000000|    90|
+|   10|emeansR fast (single)  |       4096| 1.000000|    90|
+|   10|emeansR fast (double)  |       4096| 1.000000|    90|
 |   10|faiss e_means (Python) |       4096| 1.000000|    90|
 |   10|emeans (coatless-rpkg) |       4096| 1.000000|    90|
 |   10|emeans (CRAN)          |       4096| 1.000000|    NA|
 |  100|emeansR (single)       |       4096| 0.981159|    90|
 |  100|emeansR (double)       |       4096| 0.981159|    90|
+|  100|emeansR fast (single)  |       4096| 0.981159|    90|
+|  100|emeansR fast (double)  |       4096| 0.981159|    90|
 |  100|faiss e_means (Python) |       4096| 0.981159|    90|
 |  100|emeans (coatless-rpkg) |       4096| 0.981159|    90|
 |  100|emeans (CRAN)          |       4096| 0.976946|    NA|
 | 1000|emeansR (single)       |       8192| 0.632494|    45|
 | 1000|emeansR (double)       |       8192| 0.632494|    45|
+| 1000|emeansR fast (single)  |       8192| 0.632494|    45|
+| 1000|emeansR fast (double)  |       8192| 0.632494|    45|
 | 1000|faiss e_means (Python) |       8192| 0.632494|    45|
 | 1000|emeans (coatless-rpkg) |       8192| 0.632494|    45|
 | 1000|emeans (CRAN)          |       8192| 0.632117|    NA|
@@ -162,7 +172,7 @@ ggplot(ok, aes(k, total_s, colour = variant)) +
 
 
 
-At `k = 1000` on the M2, emeansR in single precision took 8.2 seconds, the faiss original 2.7, the Rust library 1.2, the coatless-rpkg package 6.6 and the CRAN package 30.3. On the Intel laptop the same fits took 18.3, 11.7, 8.7, 31.6 and 259.3 seconds.
+At `k = 1000` on the M2, emeansR in single precision took 7.9 seconds with the default `gemm = "builtin"` and 1.8 with `gemm = "fast"`, the faiss original 2.7, the Rust library 1.2, the coatless-rpkg package 6.6 and the CRAN package 30.3. On the Intel laptop the same fits took 17.7 (fast: 11.5), 11.7, 8.7, 31.6 and 259.3 seconds.
 
 Dividing by the time of emeansR in single precision on the same CPU puts both machines on one scale:
 
@@ -198,13 +208,13 @@ p_pool <- ggplot(speed, aes(k, ratio, colour = variant, linetype = cpu)) +
 
 ![Median time divided by the median time of emeansR (single) on the same CPU and k. Top: one panel per CPU. Bottom: both CPUs together (solid: M2, dashed: Intel).](impl-benchmark-figs/speed-plot-1.png)
 
-On the M2 at `k = 1000`, faiss took 0.3 and the Rust library 0.1 times the time of emeansR (single). On the Intel CPU the ratios rose to 0.6 and 0.5. On the Mac both libraries hand their float32 distance products to Apple's Accelerate, which runs them on the M2's matrix coprocessor. On Linux faiss calls OpenBLAS and the Rust library its own `gemm` kernel, and their lead over emeansR shrinks.
+On the M2 at `k = 1000`, faiss took 0.3 and the Rust library 0.2 times the time of emeansR (single). On the Intel CPU the ratios rose to 0.7 and 0.5. On the Mac both libraries hand their float32 distance products to Apple's Accelerate, which runs them on the M2's matrix coprocessor. On Linux faiss calls OpenBLAS and the Rust library its own `gemm` kernel, and their lead over emeansR shrinks.
 
 
 
 |CPU                    | Median CPU time / elapsed| Smallest| Largest|
 |:----------------------|-------------------------:|--------:|-------:|
-|Apple M2 (macOS)       |                         1|     0.98|    1.01|
+|Apple M2 (macOS)       |                         1|     0.97|    1.01|
 |Intel i7-7560U (Linux) |                         1|     0.99|    1.00|
 
 
@@ -286,6 +296,10 @@ Table: Median inertia over three seeds
 |emeansR (single)       |Intel i7-7560U (Linux) | 39.393|  27.977|   20.252|
 |emeansR (double)       |Apple M2 (macOS)       | 39.393|  27.977|   20.246|
 |emeansR (double)       |Intel i7-7560U (Linux) | 39.393|  27.977|   20.246|
+|emeansR fast (single)  |Apple M2 (macOS)       | 39.393|  27.977|   20.238|
+|emeansR fast (single)  |Intel i7-7560U (Linux) | 39.393|  27.977|   20.244|
+|emeansR fast (double)  |Apple M2 (macOS)       | 39.393|  27.977|   20.246|
+|emeansR fast (double)  |Intel i7-7560U (Linux) | 39.393|  27.977|   20.246|
 |faiss e_means (Python) |Apple M2 (macOS)       | 39.340|  27.989|   20.243|
 |faiss e_means (Python) |Intel i7-7560U (Linux) | 39.340|  27.983|   20.247|
 |emeans (Rust)          |Apple M2 (macOS)       | 39.340|  27.988|   20.238|
@@ -301,7 +315,7 @@ Table: Median inertia over three seeds
 
 
 
-emeansR in single and double precision start from the same seed and draw the same batches, so they can be compared run by run. Their inertia differs by at most 0.031% on either CPU. With `k = 10` they return the same partition for every seed. With more clusters, a few images whose two nearest centroids are almost equally far get a different label in float32, the centroids move apart from there, and the ARI between the two partitions drops to 0.64–0.73 at `k = 1000`, still well above the ARI between two seeds.
+emeansR in single and double precision start from the same seed and draw the same batches, so they can be compared run by run. Their inertia differs by at most 0.031% on either CPU. With `k = 10` they return the same partition for every seed. With more clusters, a few images whose two nearest centroids are almost equally far get a different label in float32, the centroids move apart from there, and the ARI between the two partitions drops to 0.64–0.72 at `k = 1000`, still well above the ARI between two seeds.
 
 Each implementation also reports its own objective. The table compares it with the mean squared distance to the returned centroids, recomputed in double precision; the float32 libraries lose a little in the last digits.
 
@@ -311,6 +325,8 @@ Each implementation also reports its own objective. The table compares it with t
 |:----------------------|---------------------------------------------------------------:|---------------------------------------------------------------------:|
 |emeansR (single)       |                                                         0.0e+00|                                                               0.0e+00|
 |emeansR (double)       |                                                         0.0e+00|                                                               0.0e+00|
+|emeansR fast (single)  |                                                         0.0e+00|                                                               0.0e+00|
+|emeansR fast (double)  |                                                         0.0e+00|                                                               0.0e+00|
 |faiss e_means (Python) |                                                         1.9e-07|                                                               3.1e-07|
 |emeans (Rust)          |                                                         9.7e-07|                                                               9.7e-07|
 |emeans (coatless-rpkg) |                                                         0.0e+00|                                                               0.0e+00|
@@ -356,7 +372,7 @@ ggplot(agree_med, aes(a, fct_rev(b), fill = ari)) +
 
 
 
-Across implementations the median ARI, over both CPUs, is 0.70, 0.51 and 0.32 for 10, 100 and 1,000 clusters; between two seeds of the same implementation it is 0.72, 0.51 and 0.32. The implementations differ from each other about as much as a change of seed does.
+Across implementations the median ARI, over both CPUs, is 0.70, 0.51 and 0.32 for 10, 100 and 1,000 clusters; between two seeds of the same implementation it is 0.72, 0.52 and 0.32. The implementations differ from each other about as much as a change of seed does.
 
 The faiss original and the Rust library are the exception. With the same seed they return the same partition at `k = 10`, so the Rust port draws the same initial centroids and batches as faiss. On the M2 at `k = 100` and `1000` the ARI between them falls to 0.81–0.97 and 0.67–0.69: both compute distances in float32, but with different kernels, and the same drift as between emeansR's two precisions sets in.
 
@@ -370,8 +386,7 @@ Comparing pairs of the same implementation with pairs of different ones, for sev
 ``` r
 agree |>
   filter(!(variant_a %in% c("faiss", "rust") & variant_b %in% c("faiss", "rust") & seed_a == seed_b)) |>
-  filter(!(variant_a %in% c("emeansr_double", "emeansr_single") &
-             variant_b %in% c("emeansr_double", "emeansr_single") & seed_a == seed_b)) |>
+  filter(!(startsWith(variant_a, "emeansr") & startsWith(variant_b, "emeansr") & seed_a == seed_b)) |>
   mutate(pair = if_else(variant_a == variant_b, "Same implementation", "Different implementations")) |>
   select(cpu, k, pair, ARI = ari, `Centroid correlation` = centroid_r,
          `Per-image distance correlation` = pointdist_pearson) |>
@@ -423,7 +438,7 @@ ggplot(cpu_pairs, aes(k, time_ratio, colour = variant)) +
 
 ![Time on the Intel i7-7560U divided by the time on the Apple M2, same implementation, k and seed. Line: median of seeds; dots: seeds.](impl-benchmark-figs/cpu-speed-1.png)
 
-Every implementation ran slower on the Intel laptop. At `k = 1000` emeansR slowed the least: it took 1.5 times as long in double precision and 2.2 in single. faiss took 4.4 times as long, the coatless-rpkg package 4.8, the Rust library 7.2 and the CRAN package 8.6. The matrix coprocessor can account for part of the loss of faiss and the Rust library. The CRAN package does not call Accelerate and still lost the most, so these two machines cannot separate the effect of the BLAS from that of the CPU itself.
+Every implementation ran slower on the Intel laptop. At `k = 1000` emeansR slowed the least: it took 1.4 times as long in double precision and 2.3 in single. With `gemm = "fast"` it took 6.5 and 6.4 times as long, because the M2 runs the fast mode's products on Accelerate. faiss took 4.4 times as long, the coatless-rpkg package 4.8, the Rust library 7.2 and the CRAN package 8.6. The matrix coprocessor can account for part of the loss of faiss and the Rust library. The CRAN package does not call Accelerate and still lost the most, so these two machines cannot separate the effect of the BLAS from that of the CPU itself.
 
 ### Results
 
@@ -449,7 +464,7 @@ ggplot(cpu_long, aes(value, fct_rev(variant), colour = variant)) +
 
 ![The same run on the two CPUs. Left: share of images with the same label. Middle: ARI between the two partitions. Right: correlation of the Hungarian-matched centroids. Dots: seeds.](impl-benchmark-figs/cpu-results-1.png)
 
-47 of the 54 runs returned the same labels and bit-identical centroids on both CPUs. The other 7 are all faiss e_means (Python) runs: every seed at `k = 100` and `1000`, and one seed at `k = 10`, where 99.75% of the labels still match. At `k = 1000` the two CPUs agree on the label of as few as 74% of the images (ARI 0.64). faiss computes its float32 distances through Accelerate on the Mac and OpenBLAS on Linux, and the two libraries probably sum the products in a different order. The Rust library also switches from Accelerate to its own kernel, yet its results matched to the bit. emeansR, in either precision, and the two float64 R packages gave the same output on both machines.
+59 of the 72 runs returned the same labels and bit-identical centroids on both CPUs. The other 13 are all emeansR fast (single) and faiss e_means (Python) runs. faiss differs for every seed at `k = 100` and `1000` and for one seed at `k = 10`; emeansR fast (single) for every seed at `k = 1000`, two of three at `k = 100` and one at `k = 10`. Where they differ at `k = 10`, at least 99.75% of the labels still match. At `k = 1000` the two CPUs agree on the label of as few as 73% of the images (ARI 0.62). Both compute their float32 distance products through Accelerate on the Mac and through another library on Linux (OpenBLAS for faiss, the `gemm` crate for emeansR), and the libraries sum the products in a different order. In float32 that is enough to move an image that is almost equally far from two centroids, and the centroids drift apart from there. The Rust library also switches from Accelerate to its own kernel, yet its results matched to the bit. emeansR with the default `gemm = "builtin"`, in either precision, emeansR fast in double precision, and the two float64 R packages gave the same output on both machines.
 
 
 <details><summary>Show code</summary>
@@ -471,7 +486,7 @@ ggplot(cpu_pairs, aes(k, inertia_diff, colour = variant)) +
 
 ![Inertia on the Intel CPU relative to the same run on the M2.](impl-benchmark-figs/cpu-inertia-1.png)
 
-When faiss diverges, its inertia changes by at most 0.026%, so it lands on a different partition of about the same quality, as a new seed would.
+When faiss diverges, its inertia changes by at most 0.060%, so it lands on a different partition of about the same quality, as a new seed would.
 
 ## Centroids for ten clusters
 

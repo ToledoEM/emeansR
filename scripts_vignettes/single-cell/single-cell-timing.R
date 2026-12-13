@@ -4,6 +4,7 @@
 # Flat sweeps run one partition per forked worker, one core each; the bisecting tree
 # is sequential across levels, so its emeans() calls get all workers as threads.
 # EMEANSR_REPS sets repetitions (default 3); medians are reported.
+# e-means runs twice per rep: gemm = "builtin" (labelled "e-means") and gemm = "fast" ("e-means fast").
 # Reads and writes results_dir (default data/results/ next to this script): timing.rds, timing.csv,
 # timing_summary.csv, and the timing figure (single-cell-time.png) with its values.
 
@@ -92,24 +93,34 @@ for (rep in seq_len(n_reps)) {
   if (!identical(lv$value, k_values)) stop("Louvain cluster counts changed between reps")
   log_msg("rep %d Seurat: graph %.1f s, Louvain sweep %.1f s", rep, t_graph, lv$wall)
 
-  # e-means: same cluster counts, one k per worker.
-  em <- par_jobs(k_values, function(k) n_distinct(emeans(pcs, k, nepochs = nepochs, seed = k)$cluster))
-  log_msg("rep %d e-means: sweep %.1f s", rep, em$wall)
-
-  # e-means tree: levels in sequence, all workers as threads.
-  options(emeansR.threads = workers)
-  tr <- bisect_tree_timed(pcs, max_depth, min_cells, seed = 1)
-  log_msg("rep %d e-means tree: %.1f s", rep, sum(tr$seconds))
+  # e-means in both gemm modes: same cluster counts, one k per worker; then the tree,
+  # levels in sequence, all workers as threads.
+  em <- tr <- list()
+  for (mode in c("builtin", "fast")) {
+    options(emeansR.gemm = mode, emeansR.threads = NULL)
+    em[[mode]] <- par_jobs(k_values, function(k) n_distinct(emeans(pcs, k, nepochs = nepochs, seed = k)$cluster))
+    options(emeansR.threads = workers)
+    tr[[mode]] <- bisect_tree_timed(pcs, max_depth, min_cells, seed = 1)
+    log_msg("rep %d e-means %s: sweep %.1f s, tree %.1f s", rep, mode, em[[mode]]$wall, sum(tr[[mode]]$seconds))
+  }
+  options(emeansR.gemm = NULL, emeansR.threads = NULL)
 
   graph[[rep]] <- tibble(rep = rep, seconds = t_graph)
   louvain[[rep]] <- tibble(method = "Louvain", resolution = resolutions, k = lv$value, rep = rep,
                            seconds = lv$seconds)
-  flat[[rep]] <- tibble(method = "e-means", resolution = resolutions, k = k_values, rep = rep,
-                        seconds = em$seconds, k_found = em$value)
+  flat[[rep]] <- bind_rows(
+    tibble(method = "e-means", resolution = resolutions, k = k_values, rep = rep,
+           seconds = em$builtin$seconds, k_found = em$builtin$value),
+    tibble(method = "e-means fast", resolution = resolutions, k = k_values, rep = rep,
+           seconds = em$fast$seconds, k_found = em$fast$value)
+  )
   sweep[[rep]] <- tibble(rep = rep,
-                         method = c("Seurat: FindNeighbors + Louvain", "e-means", "e-means tree"),
-                         seconds = c(t_graph + lv$wall, em$wall, sum(tr$seconds)))
-  tree[[rep]] <- mutate(tr, rep = rep)
+                         method = c("Seurat: FindNeighbors + Louvain", "e-means", "e-means tree",
+                                    "e-means fast", "e-means tree fast"),
+                         seconds = c(t_graph + lv$wall, em$builtin$wall, sum(tr$builtin$seconds),
+                                     em$fast$wall, sum(tr$fast$seconds)))
+  tree[[rep]] <- bind_rows(mutate(tr$builtin, gemm = "builtin", rep = rep),
+                           mutate(tr$fast, gemm = "fast", rep = rep))
 }
 
 # system.time() reports milliseconds; round away floating-point noise.
@@ -125,8 +136,9 @@ if (!identical(as.integer(saved_k), k_values)) warning("Louvain cluster counts d
 # Medians across reps: the values behind the figure.
 partition <- bind_rows(
   per_job |> group_by(method, resolution, k) |> summarise(seconds = median(seconds), .groups = "drop"),
-  tree |> group_by(level, k = clusters) |> summarise(seconds = median(cumulative), .groups = "drop") |>
-    mutate(method = "e-means tree (cumulative)")
+  tree |> group_by(gemm, level, k = clusters) |> summarise(seconds = median(cumulative), .groups = "drop") |>
+    mutate(method = if_else(gemm == "fast", "e-means tree fast (cumulative)", "e-means tree (cumulative)")) |>
+    select(-gemm)
 )
 totals <- sweep |> group_by(method) |> summarise(seconds = median(seconds), .groups = "drop")
 summary_tbl <- bind_rows(
@@ -153,7 +165,9 @@ write.csv(summary_tbl, fig_csv, row.names = FALSE)
 timing_plot <- function(timing) {
   s <- timing$summary
   colours <- c("Louvain" = "#a04000", "e-means" = "#1f4e79", "e-means tree (cumulative)" = "#7fb3d5",
-               "Seurat: FindNeighbors + Louvain" = "#a04000", "e-means tree" = "#7fb3d5")
+               "e-means fast" = "#117a65", "e-means tree fast (cumulative)" = "#76d7c4",
+               "Seurat: FindNeighbors + Louvain" = "#a04000", "e-means tree" = "#7fb3d5",
+               "e-means tree fast" = "#76d7c4")
   part <- filter(s, panel == "partition")
   graph_s <- median(timing$graph$seconds)
   left <- ggplot(part, aes(k, seconds, colour = method)) +
@@ -167,20 +181,23 @@ timing_plot <- function(timing) {
     scale_colour_manual(values = colours) +
     labs(x = "clusters (log scale)", y = "median seconds (log scale)", colour = NULL,
          title = "One partition") +
+    guides(colour = guide_legend(nrow = 2)) +
     theme_minimal() +
-    theme(legend.position = "bottom")
+    theme(legend.position = "bottom", legend.justification = "left")
   tot <- filter(s, panel == "sweep") |>
-    mutate(method = factor(method, levels = c("Seurat: FindNeighbors + Louvain", "e-means", "e-means tree")))
-  right <- ggplot(tot, aes(method, seconds, fill = method)) +
+    mutate(method = factor(method, levels = rev(c("Seurat: FindNeighbors + Louvain", "e-means", "e-means fast",
+                                                  "e-means tree", "e-means tree fast"))))
+  right <- ggplot(tot, aes(seconds, method, fill = method)) +
     geom_col(width = 0.6) +
-    geom_text(aes(label = sprintf("%.1f s", seconds)), vjust = -0.4, size = 3.2) +
+    geom_text(aes(label = sprintf("%.1f s", seconds)), hjust = -0.15, size = 3.2) +
     scale_fill_manual(values = colours, guide = "none") +
-    scale_x_discrete(labels = c("Seurat\n14 resolutions", "e-means\n14 k", "e-means tree\n5 levels")) +
-    scale_y_continuous(expand = expansion(mult = c(0, 0.12))) +
-    labs(x = NULL, y = "wall-clock seconds",
+    scale_y_discrete(labels = rev(c("Seurat, 14 resolutions", "e-means, 14 k", "e-means fast, 14 k",
+                                    "e-means tree, 5 levels", "e-means tree fast, 5 levels"))) +
+    scale_x_continuous(expand = expansion(mult = c(0, 0.18))) +
+    labs(x = "wall-clock seconds", y = NULL,
          title = sprintf("Whole sweep, %d workers", timing$info$workers)) +
     theme_minimal()
-  left + right + plot_layout(widths = c(3, 2)) +
+  left + right + plot_layout(widths = c(3, 2.2)) +
     plot_annotation(title = sprintf("Clustering %s cells (GSE233163, 20 PCs)",
                                     format(timing$info$cells, big.mark = ",")))
 }

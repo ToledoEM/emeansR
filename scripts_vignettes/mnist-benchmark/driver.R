@@ -50,6 +50,7 @@ seeds <- if (smoke) 1 else 1:3
 ks_str <- paste(ks, collapse = ",")
 grid <- rbind(
   g("emeans", sizes, ks, seeds, precision = c("double", "single"), nepochs = 5),
+  g("emeans_fast", sizes, ks, seeds, precision = c("double", "single"), nepochs = 5),
   g("emeans", max(sizes), if (smoke) 10 else 100, seeds, nepochs = c(1, 2, 3, 5, 10)),
   g(c("kmeans_hw", "kmeans_lloyd", "clusterr_kmeans", "clusterr_minibatch", "clara"), sizes, ks, seeds),
   g("mclust_eii", sizes[sizes <= 10000], 10),

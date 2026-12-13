@@ -1,18 +1,14 @@
 # emeansR 0.2.0
 
-- 0.1.0 submitted to CRAN on 2026-11-11.
-- The development version needs rustc 1.100 or later. CRAN's build machines
-  run older compilers (1.91 to 1.99 on most flavours, as of 2026-12-10), so
-  this version is distributed only through GitHub until CRAN's toolchains
-  catch up. The CRAN release, 0.1.0, still builds with rustc 1.71.
+- Needs rustc 1.100 or later, newer than CRAN's build machines, so this
+  version is distributed only through GitHub until CRAN's toolchains catch
+  up. The CRAN release, 0.1.0, builds with rustc 1.71.
 - New argument `gemm` in `emeans()`, `predict()` and `emeans_stream()`
   (option `emeansR.gemm`). `gemm = "fast"` computes distances with Apple's
-  Accelerate on macOS and the `gemm` crate elsewhere: on 70,000 MNIST
-  digits with 1,000 clusters and one thread on an Apple M2, a fit takes
-  1.7 s in single precision (7.8 s before) and 3.2 s in double (14.9 s).
-  Results can differ between machines in near ties, so the default,
-  `"builtin"`, keeps the current kernel, which gives the same output on
-  every CPU.
+  Accelerate on macOS and the `gemm` crate elsewhere, several times faster
+  for many clusters. Results can differ between machines in near ties, so
+  the default, `"builtin"`, keeps the current kernel, which gives the same
+  output on every CPU.
 - `emeans()` reuses its training copy of the data for the final
   assignment, and copies R matrices to row-major order in cache-sized
   tiles. Results are unchanged.
@@ -20,8 +16,7 @@
   float32. This is faster, but rows whose two nearest centroids are almost
   equally far can get a different label than before.
 - Windows builds link `-lsynchronization`, which the Rust 1.100 standard
-  library needs (`WaitOnAddress`, `WakeByAddressSingle`). CI runs rustc
-  1.100.0 in place of the earlier 1.92.0 pin.
+  library needs.
 
 # emeansR 0.1.0
 
