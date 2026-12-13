@@ -2,9 +2,30 @@ url: https://toledoem.github.io/emeansR/
 destination: docs/
 template:
   bootstrap: 5
+  # Light and dark themes; the first load follows the operating system setting
+  light-switch: true
   includes:
     in_header: |
       <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "e6246a41021447cfa252cd88eab3b117"}'></script><!-- End Cloudflare Web Analytics -->
+    after_body: |
+      <script>
+      // Show man/figures/logo-dark.png when the dark theme is active, logo.png otherwise
+      (function () {
+        function swapLogo() {
+          var dark = document.documentElement.getAttribute("data-bs-theme") === "dark";
+          document.querySelectorAll("img.logo").forEach(function (img) {
+            if (!img.dataset.light) img.dataset.light = img.getAttribute("src");
+            var light = img.dataset.light;
+            // Path prefix of logo.png ("" or "../"); no dollar signs here, pandoc templates reserve them
+            var prefix = light.slice(0, light.lastIndexOf("logo.png"));
+            img.setAttribute("src", dark ? prefix + "reference/figures/logo-dark.png" : light);
+          });
+        }
+        swapLogo();
+        new MutationObserver(swapLogo).observe(document.documentElement,
+          { attributes: true, attributeFilter: ["data-bs-theme"] });
+      })();
+      </script>
 navbar:
   title: emeansR
   left:

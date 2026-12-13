@@ -1,4 +1,4 @@
-# emeansR <img src="man/figures/logo.png" align="right" width="150" alt="emeansR package logo" />
+# emeansR <picture><source media="(prefers-color-scheme: dark)" srcset="man/figures/logo-dark.png" /><img src="man/figures/logo.png" align="right" width="150" alt="emeansR package logo" /></picture>
 
 <!-- badges: start -->
 [![R-CMD-check](https://github.com/ToledoEM/emeansR/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/ToledoEM/emeansR/actions/workflows/R-CMD-check.yaml)
