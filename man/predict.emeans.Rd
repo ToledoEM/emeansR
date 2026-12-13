@@ -4,7 +4,7 @@
 \alias{predict.emeans}
 \title{Assign new data to e-means centers}
 \usage{
-\method{predict}{emeans}(object, newdata, distance = FALSE, n_threads = NULL, ...)
+\method{predict}{emeans}(object, newdata, distance = FALSE, n_threads = NULL, gemm = NULL, ...)
 }
 \arguments{
 \item{object}{An \code{emeans} fit.}
@@ -17,6 +17,9 @@ inner product with the unit centers (the cosine similarity if \code{newdata}
 rows are unit-norm).}
 
 \item{n_threads}{Threads; see \code{\link[=emeans]{emeans()}}.}
+
+\item{gemm}{Matrix-product backend; see \code{\link[=emeans]{emeans()}}. Defaults to the
+backend the model was fitted with.}
 
 \item{...}{Unused.}
 }

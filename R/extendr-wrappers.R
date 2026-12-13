@@ -8,11 +8,11 @@ em_data <- function(x, single) .Call(wrap__em_data, x, single)
 
 #' Create a training state.
 #' @noRd
-em_new <- function(init, n, spherical, single, batch_size, alpha0, epoch_rows, unused_threshold, seed, n_threads) .Call(wrap__em_new, init, n, spherical, single, batch_size, alpha0, epoch_rows, unused_threshold, seed, n_threads) # nolint: line_length_linter.
+em_new <- function(init, n, spherical, single, batch_size, alpha0, epoch_rows, unused_threshold, seed, n_threads, fast) .Call(wrap__em_new, init, n, spherical, single, batch_size, alpha0, epoch_rows, unused_threshold, seed, n_threads, fast)
 
 #' Run up to `max_steps` updates on in-memory data. TRUE when done.
 #' @noRd
-em_train_steps <- function(st, data, max_steps, capture) .Call(wrap__em_train_steps, st, data, max_steps, capture) # nolint: line_length_linter.
+em_train_steps <- function(st, data, max_steps, capture) .Call(wrap__em_train_steps, st, data, max_steps, capture)
 
 #' Accumulate one chunk of rows into the pending batch; returns 1-based labels.
 #' @noRd
@@ -44,8 +44,14 @@ em_info <- function(st) .Call(wrap__em_info, st)
 
 #' Nearest-centroid assignment for new data.
 #' @noRd
-em_assign <- function(centers, x, spherical, single, n_threads) .Call(wrap__em_assign, centers, x, spherical, single, n_threads) # nolint: line_length_linter.
+em_assign <- function(centers, x, spherical, single, n_threads, fast) .Call(wrap__em_assign, centers, x, spherical, single, n_threads, fast)
+
+#' Assign the rows of `x` using its row-major copy already held in `data`
+#' (from em_data), so the final assignment of emeans() needs no second copy.
+#' @noRd
+em_assign_data <- function(centers, data, x, spherical, n_threads, fast) .Call(wrap__em_assign_data, centers, data, x, spherical, n_threads, fast)
 
 #' First `take` entries of a seeded random permutation of 1..n.
 #' @noRd
 em_sample <- function(n, take, seed) .Call(wrap__em_sample, n, take, seed)
+

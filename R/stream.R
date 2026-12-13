@@ -33,10 +33,11 @@ emeans_stream <- function(n, init, nepochs = 5,
                           batch_size = NULL, alpha0 = NULL, spherical = FALSE,
                           unused_threshold = NULL,
                           precision = c("double", "single"),
-                          seed = 1234L, n_threads = NULL) {
+                          seed = 1234L, n_threads = NULL, gemm = NULL) {
   # Create streaming training state
   batch_law <- match.arg(batch_law)
   precision <- match.arg(precision)
+  gemm <- gemm_backend(gemm)
   if (!is.numeric(n) || length(n) != 1 || !is.finite(n) || n < 1 || n != floor(n)) { # nolint: line_length_linter.
     stop("`n` must be a single whole number >= 1", call. = FALSE)
   }
@@ -50,7 +51,7 @@ emeans_stream <- function(n, init, nepochs = 5,
   )
   ptr <- em_new(init, n, spherical, precision == "single", recipe$batch_size,
                 recipe$alpha0, recipe$epoch_rows, recipe$unused_threshold,
-                as.numeric(seed), default_threads(n_threads))
+                as.numeric(seed), default_threads(n_threads), gemm == "fast")
   # Wrap pointer in environment
   s <- new.env(parent = emptyenv())
   s$ptr <- ptr
@@ -59,6 +60,7 @@ emeans_stream <- function(n, init, nepochs = 5,
   s$d <- d
   s$spherical <- spherical
   s$precision <- precision
+  s$gemm <- gemm
   s$colnames <- colnames(init)
   s$unit_checked <- FALSE
   class(s) <- "emeans_stream"
@@ -185,7 +187,8 @@ emeans_finalize <- function(s) {
       recipe = s$recipe,
       n_splits = info$n_splits,
       spherical = s$spherical,
-      precision = s$precision
+      precision = s$precision,
+      gemm = s$gemm
     ),
     class = c("emeans_streamed", "emeans")
   )

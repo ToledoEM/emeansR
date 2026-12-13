@@ -10,7 +10,7 @@ endif
 TARGET_DIR = $(CURDIR)/rust/target
 LIBDIR = $(TARGET_DIR)/$(TARGET)/release
 STATLIB = $(LIBDIR)/libemeansr.a
-PKG_LIBS = -L$(LIBDIR) -lemeansr -lws2_32 -ladvapi32 -luserenv -lbcrypt -lntdll
+PKG_LIBS = -L$(LIBDIR) -lemeansr -lws2_32 -ladvapi32 -luserenv -lbcrypt -lntdll -lsynchronization
 
 VENDOR_DIR = $(CURDIR)/rust/vendor
 CARGO_TMP = $(CURDIR)/.cargo

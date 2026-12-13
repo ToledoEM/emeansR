@@ -86,9 +86,12 @@ pub struct State<T: Float> {
     label_buf: Vec<i32>,
     dist_buf: Vec<f64>,
     pool: Option<ThreadPool>,
+    /// Fast GEMM backend for assignment.
+    fast: bool,
 }
 
 impl<T: Float> State<T> {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         init: Vec<f64>,
         k: usize,
@@ -97,6 +100,7 @@ impl<T: Float> State<T> {
         spherical: bool,
         recipe: Recipe,
         n_threads: usize,
+        fast: bool,
     ) -> Result<Self, String> {
         if init.len() != k * d {
             return Err("initial centroids must be k x d".into());
@@ -145,6 +149,7 @@ impl<T: Float> State<T> {
             label_buf: Vec::new(),
             dist_buf: Vec::new(),
             pool,
+            fast,
         };
         st.start_epoch();
         Ok(st)
@@ -211,7 +216,7 @@ impl<T: Float> State<T> {
             ));
         }
         if self.snapshot.is_none() {
-            self.snapshot = Some(Snapshot::from_f64(&self.centroids, self.k, self.d, self.spherical));
+            self.snapshot = Some(Snapshot::from_f64(&self.centroids, self.k, self.d, self.spherical, self.fast));
         }
         let snap = self.snapshot.as_ref().unwrap();
         self.label_buf.resize(m, 0);

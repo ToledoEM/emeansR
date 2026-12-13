@@ -43,6 +43,8 @@ navbar:
           href: articles/single-cell.html
         - text: Benchmark on MNIST
           href: articles/mnist-benchmark.html
+        - text: e-means implementations compared
+          href: articles/impl-benchmark.html
         - text: -------
         - text: All articles
           href: articles/index.html
@@ -65,3 +67,4 @@ articles:
       - articles/benchmark
       - articles/single-cell
       - articles/mnist-benchmark
+      - articles/impl-benchmark
