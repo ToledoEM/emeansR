@@ -235,7 +235,7 @@ ggplot(timing, aes(n, med, colour = variant, fill = variant)) +
 
 
 
-On all 70,000 images `emeans()` in single precision took 1.2, 1.8 and 8.2 seconds for 10, 100 and 1,000 clusters. `kmeans()` with the default Hartigan-Wong algorithm took 18, 69 and 306 seconds. The next plot divides each method's median time by the time of `emeans()` in single precision.
+On all 70,000 images `emeans()` in single precision took 1.1, 1.7 and 7.9 seconds for 10, 100 and 1,000 clusters. `kmeans()` with the default Hartigan-Wong algorithm took 18, 69 and 306 seconds. The next plot divides each method's median time by the time of `emeans()` in single precision.
 
 
 <details><summary>Show code</summary>
@@ -480,7 +480,7 @@ p1 + p2 + plot_layout(guides = "collect")
 
 ![e-means in double against single precision, paired by subset, k and seed.](mnist-benchmark-figs/precision-1.png)
 
-Double precision takes 1.2 times as long as single at `k = 10` and 1.9 times at `k = 1000` (70,000 images). The inertia of the two differs by 0.107% at most.
+Double precision takes 1.1 times as long as single at `k = 10` and 1.9 times at `k = 1000` (70,000 images). The inertia of the two differs by 0.107% at most.
 
 ### Number of epochs
 
@@ -517,7 +517,7 @@ p1 + p2
 
 
 
-One epoch takes 1.2 seconds and reaches an inertia of 28.19; ten take 4.4 seconds for 27.99. Hartigan-Wong reaches 27.94 in 69 seconds.
+One epoch takes 1.1 seconds and reaches an inertia of 28.19; ten take 4.6 seconds for 27.99. Hartigan-Wong reaches 27.94 in 69 seconds.
 
 ### Objective and balance per epoch
 
@@ -1114,7 +1114,7 @@ The session that knitted this article (the benchmark versions are in the setup t
 ```
 #> ─ Session info ───────────────────────────────────────────────────────────────
 #>  setting  value
-#>  version  R version 4.6.1 (2026-06-24)
+#>  version  R version 4.6.2 (2026-10-29)
 #>  os       macOS Golden Gate 27.2.1
 #>  system   aarch64, darwin23
 #>  ui       X11
@@ -1122,8 +1122,8 @@ The session that knitted this article (the benchmark versions are in the setup t
 #>  collate  C.UTF-8
 #>  ctype    C.UTF-8
 #>  tz       Europe/London
-#>  date     2026-11-15
-#>  pandoc   3.13 @ /opt/homebrew/bin/pandoc
+#>  date     2026-12-13
+#>  pandoc   3.14 @ /opt/homebrew/bin/pandoc
 #>  quarto   1.11.9 @ /usr/local/bin/quarto
 #> 
 #> ─ Packages ───────────────────────────────────────────────────────────────────
@@ -1131,7 +1131,7 @@ The session that knitted this article (the benchmark versions are in the setup t
 #>  aricode   * 1.1.0   2026-05-13 [1] CRAN (R 4.6.0)
 #>  dplyr     * 1.2.1   2026-04-03 [1] CRAN (R 4.6.0)
 #>  forcats   * 1.0.1   2025-09-25 [1] CRAN (R 4.6.0)
-#>  ggplot2   * 4.0.4   2026-11-14 [1] CRAN (R 4.6.1)
+#>  ggplot2   * 4.0.5   2026-12-03 [1] CRAN (R 4.6.1)
 #>  ggrepel   * 0.9.8   2026-03-17 [1] CRAN (R 4.6.0)
 #>  lubridate * 1.9.5   2026-02-04 [1] CRAN (R 4.6.0)
 #>  MetBrewer * 0.2.0   2022-03-21 [1] CRAN (R 4.6.0)

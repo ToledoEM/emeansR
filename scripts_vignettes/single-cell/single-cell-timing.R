@@ -1,10 +1,10 @@
 # Time e-means against Seurat (FindNeighbors + Louvain) on the GSE233163 PCs.
-# Usage: Rscript single-cell-timing.R > timing.log 2>&1   (from any directory, after single-cell-run.R)
+# Usage: Rscript single-cell-timing.R [results_dir] > timing.log 2>&1   (from any directory, after single-cell-run.R)
 # Both methods get the same workers (EMEANSR_WORKERS, default physical cores - 1).
 # Flat sweeps run one partition per forked worker, one core each; the bisecting tree
 # is sequential across levels, so its emeans() calls get all workers as threads.
 # EMEANSR_REPS sets repetitions (default 3); medians are reported.
-# Reads and writes data/results/ next to this script: timing.rds, timing.csv,
+# Reads and writes results_dir (default data/results/ next to this script): timing.rds, timing.csv,
 # timing_summary.csv, and the timing figure (single-cell-time.png) with its values.
 
 suppressPackageStartupMessages({
@@ -19,7 +19,8 @@ suppressPackageStartupMessages({
 
 script <- sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE))
 here <- if (length(script)) dirname(normalizePath(script)) else getwd()
-results_dir <- file.path(here, "data", "results")
+args <- commandArgs(TRUE)
+results_dir <- if (length(args) >= 1) args[1] else file.path(here, "data", "results")
 fig_png <- file.path(results_dir, "single-cell-time.png")
 fig_csv <- file.path(results_dir, "single-cell-time.csv")
 

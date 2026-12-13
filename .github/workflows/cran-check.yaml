@@ -1,5 +1,5 @@
-# Mirrors CRAN incoming checks: r-devel on Windows with win-builder's Rust,
-# r-devel on Linux, and the minimum supported Rust (1.71) on both systems.
+# Mirrors CRAN incoming checks: r-devel on Windows and Linux, with the minimum
+# supported Rust (1.100) on both systems and current stable on Linux.
 on:
   push:
     branches: [main, dev, stable]
@@ -24,9 +24,9 @@ jobs:
       fail-fast: false
       matrix:
         config:
-          - {os: windows-latest, r: 'devel',   rust: '1.92.0'}
-          - {os: windows-latest, r: 'release', rust: '1.71.0'}
-          - {os: ubuntu-latest,  r: 'devel',   rust: '1.71.0', http-user-agent: 'release'}
+          - {os: windows-latest, r: 'devel',   rust: '1.100.0'}
+          - {os: windows-latest, r: 'release', rust: '1.100.0'}
+          - {os: ubuntu-latest,  r: 'devel',   rust: '1.100.0', http-user-agent: 'release'}
           - {os: ubuntu-latest,  r: 'devel',   rust: 'stable', http-user-agent: 'release'}
 
     env:

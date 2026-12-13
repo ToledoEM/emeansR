@@ -49,7 +49,7 @@ After changing `src/rust/Cargo.toml`, re-vendor with `sh .dev/vendor-update.sh` 
 ## Rust and CRAN rules
 
 - The build must work offline: `cargo build --offline --locked` against the vendored crates. Never add a dependency without re-vendoring.
-- Minimum Rust is 1.71 (`rust-version` in `Cargo.toml`, `SystemRequirements` in DESCRIPTION, `tools/config.sh`). Do not use std APIs newer than that (e.g. `f64::next_up`, `div_ceil`). `cargo clippy` warns about them through `incompatible_msrv`. Resolve new dependencies with `CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS=fallback`, and keep `Cargo.lock` at lockfile version 3.
+- Minimum Rust is 1.100 (`rust-version` in `Cargo.toml`, `SystemRequirements` in DESCRIPTION, `tools/config.sh`), above what CRAN's machines run, so the development version is GitHub-only (see NEWS.md). CRAN release 0.1.0 needs 1.71. `cargo clippy` warns about std APIs newer than the minimum through `incompatible_msrv`. Windows links `-lsynchronization` (Rust >= 1.100 std). Resolve new dependencies with `CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS=fallback`.
 - Builds use `-j 2` and a `CARGO_HOME` inside `src/`, never `~/.cargo`.
 - `rust_clean` in the Makevars deletes the static library after linking. That keeps R's compiled-code check from flagging `abort` in Rust std.
 - No printing from Rust, and no `R_CheckUserInterrupt` (longjmp across Rust frames). `emeans()` returns to R between chunks of steps so interrupts work.
@@ -75,5 +75,5 @@ After changing `src/rust/Cargo.toml`, re-vendor with `sh .dev/vendor-update.sh` 
 ## Security considerations
 
 - Installation must not download anything. Do not add `build.rs` scripts or crates that fetch at build time.
-- `unsafe` is limited to the GEMM calls in `kernel.rs`. Slice bounds are fixed by the caller, so any change there needs matching shape checks.
+- `unsafe` is limited to the GEMM calls in `kernel.rs` (matrixmultiply, Accelerate, the `gemm` crate). Slice bounds are fixed by the caller, so any change there needs matching shape checks.
 - Do not commit `.dev/`, `docs/`, `src/rust/target/` or `src/rust/vendor/`.

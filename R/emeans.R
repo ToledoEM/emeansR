@@ -26,6 +26,12 @@ default_threads <- function(n_threads) {
   cores
 }
 
+# GEMM backend: argument, option, builtin
+gemm_backend <- function(gemm) {
+  if (is.null(gemm)) gemm <- getOption("emeansR.gemm", "builtin")
+  match.arg(gemm, c("builtin", "fast"))
+}
+
 # Warn on non-unit rows
 check_unit_rows <- function(x) {
   rows <- if (nrow(x) > 1000) x[seq(1, nrow(x), length.out = 1000), , drop = FALSE] else x # nolint: line_length_linter.
@@ -78,12 +84,21 @@ check_unit_rows <- function(x) {
 #' @param n_threads Threads for assignment. Defaults to
 #'   `getOption("emeansR.threads")`, else physical cores minus one (at most
 #'   two when the `_R_CHECK_LIMIT_CORES_` environment variable is set).
+#' @param gemm Matrix-product backend for the distance computations:
+#'   `"builtin"` (default) or `"fast"`. Defaults to
+#'   `getOption("emeansR.gemm")`, else `"builtin"`. The builtin kernel
+#'   gives the same result on every CPU. `"fast"` uses Apple's Accelerate
+#'   framework on macOS and the `gemm` crate elsewhere: several times faster
+#'   for large `k` on Apple silicon, but results can differ in the last bits
+#'   between machines, so labels of near-tied rows can change. On macOS,
+#'   Accelerate may use extra threads; set `VECLIB_MAXIMUM_THREADS` to limit
+#'   them.
 #' @param verbose Print the recipe and per-epoch objective.
 #' @return An object of class `c("emeans", "kmeans")` with components
 #'   `cluster`, `centers`, `totss`, `withinss`, `tot.withinss`, `betweenss`,
 #'   `size`, `iter` (epochs), `ifault` (0), plus `obj` (moving-pass objective
-#'   per epoch), `iteration_stats`, `recipe`, `n_splits`, `spherical` and
-#'   `precision`.
+#'   per epoch), `iteration_stats`, `recipe`, `n_splits`, `spherical`,
+#'   `precision` and `gemm`.
 #' @examples
 #' set.seed(1)
 #' x <- rbind(matrix(rnorm(2000, 0), ncol = 2), matrix(rnorm(2000, 5), ncol = 2))
@@ -96,7 +111,7 @@ emeans <- function(x, k, nepochs = 5,
                    batch_size = NULL, alpha0 = NULL, spherical = FALSE,
                    unused_threshold = NULL, max_points_per_centroid = NULL,
                    precision = c("double", "single"), final_assign = TRUE,
-                   seed = 1234L, n_threads = NULL, verbose = FALSE) {
+                   seed = 1234L, n_threads = NULL, gemm = NULL, verbose = FALSE) {
   # Validate inputs
   batch_law <- match.arg(batch_law)
   precision <- match.arg(precision)
@@ -116,6 +131,8 @@ emeans <- function(x, k, nepochs = 5,
   if (k > n) stop("more clusters than rows", call. = FALSE)
   if (spherical) check_unit_rows(x)
   threads <- default_threads(n_threads)
+  gemm <- gemm_backend(gemm)
+  fast <- gemm == "fast"
   seed <- as.numeric(seed)
 
   # Optional training subset
@@ -148,7 +165,7 @@ emeans <- function(x, k, nepochs = 5,
   # Rust data and state
   data <- em_data(xt, single)
   st <- em_new(init, nt, spherical, single, recipe$batch_size, recipe$alpha0,
-               recipe$epoch_rows, recipe$unused_threshold, seed, threads)
+               recipe$epoch_rows, recipe$unused_threshold, seed, threads, fast)
   # Train in chunks; allow interrupts
   chunk_steps <- max(1, floor(2e9 / (recipe$batch_size * k * d)))
   last_epoch <- 0
@@ -167,7 +184,6 @@ emeans <- function(x, k, nepochs = 5,
     }
     if (done) break
   }
-  rm(data)
   # Exact closing centers
   centers <- em_finalize(st)
   info <- em_info(st)
@@ -176,16 +192,26 @@ emeans <- function(x, k, nepochs = 5,
   # Labels: reassign or last pass
   dist2 <- NULL
   if (final_assign) {
-    a <- em_assign(centers, x, spherical, single, threads)
+    # Reuse the training copy when it holds every row
+    if (is.null(keep)) {
+      a <- em_assign_data(centers, data, x, spherical, threads, fast)
+      rm(data)
+    } else {
+      rm(data)
+      a <- em_assign(centers, x, spherical, single, threads, fast)
+    }
     cluster <- a$cluster
     # Spherical gives similarities
     if (!spherical) dist2 <- a$distance
   } else {
+    rm(data)
     labels <- em_labels(st)
     cluster <- rep(NA_integer_, n)
     cluster[if (is.null(keep)) seq_len(n) else keep] <- labels
   }
-  new_emeans(x, centers, cluster, k, recipe, info, spherical, precision, dist2)
+  fit <- new_emeans(x, centers, cluster, k, recipe, info, spherical, precision, dist2)
+  fit$gemm <- gemm
+  fit
 }
 
 # Build kmeans-compatible result
@@ -258,18 +284,21 @@ print.emeans <- function(x, ...) {
 #'   inner product with the unit centers (the cosine similarity if `newdata`
 #'   rows are unit-norm).
 #' @param n_threads Threads; see [emeans()].
+#' @param gemm Matrix-product backend; see [emeans()]. Defaults to the
+#'   backend the model was fitted with.
 #' @param ... Unused.
 #' @return Integer cluster labels, or a data frame when `distance = TRUE`.
 #' @export
 predict.emeans <- function(
   object, newdata,
-  distance = FALSE, n_threads = NULL, ...
+  distance = FALSE, n_threads = NULL, gemm = NULL, ...
 ) {
 
   # Nearest center per row
   newdata <- as_data_matrix(newdata, "newdata")
   res <- em_assign(object$centers, newdata, object$spherical,
-                   object$precision == "single", default_threads(n_threads))
+                   object$precision == "single", default_threads(n_threads),
+                   gemm_backend(if (is.null(gemm)) object$gemm else gemm) == "fast")
   if (distance) data.frame(cluster = res$cluster, distance = res$distance) else res$cluster # nolint: line_length_linter.
 }
 
