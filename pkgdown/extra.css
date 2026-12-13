@@ -12,3 +12,9 @@ body img.logo {
 body .page-header:has(img.logo) {
   min-height: calc(150px + 0.5rem + 1px);
 }
+
+/* The README title carries a <picture> logo (light/dark) for GitHub; the site
+   already shows its own logo next to the title, so hide the README copy. */
+.page-header h1 picture {
+  display: none;
+}

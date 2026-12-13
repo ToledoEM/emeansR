@@ -1,0 +1,23 @@
+# e-means implementation benchmark: one-shot runs, no ports, nothing left running.
+#   sh build-context.sh                      # fills ctx/ and data/
+#   docker compose build
+#   docker compose run --rm bench smoke      # 12 runs, 1,000 images
+#   docker compose run --rm bench full       # 54 runs, 70,000 images
+# Results go to ./out, or to BENCH_OUT if set (for example in .env).
+services:
+  bench:
+    image: emeans-bench:0.2
+    build:
+      context: .
+      args:
+        EMEANSR_GIT: "${EMEANSR_GIT:-unknown}"
+        BENCH_IMAGE: emeans-bench:0.2
+    cpuset: "${BENCH_CPU:-1}"
+    mem_limit: 6g
+    restart: "no"
+    environment:
+      HOST_UID: "${HOST_UID:-1000}"
+      HOST_GID: "${HOST_GID:-1000}"
+    volumes:
+      - ./data:/work/scripts_vignettes/mnist-benchmark/out/data:ro
+      - ${BENCH_OUT:-./out}:/work/scripts_vignettes/impl-benchmark/out

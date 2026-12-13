@@ -1,0 +1,93 @@
+[workspace]
+name = "emeans-impl-bench"
+channels = ["conda-forge"]
+platforms = [{ name = "mac", subdir = "osx-arm64", macos = "13.3" }, "linux-64", "linux-aarch64"]
+
+# One thread for every library, in every environment
+[activation.env]
+OMP_NUM_THREADS = "1"
+VECLIB_MAXIMUM_THREADS = "1"
+OPENBLAS_NUM_THREADS = "1"
+RAYON_NUM_THREADS = "1"
+MKL_NUM_THREADS = "1"
+
+[feature.r.dependencies]
+r-base = "4.5.*"
+cxx-compiler = "*"
+make = "*"
+r-jsonlite = "*"
+
+[feature.rcpp.dependencies]
+r-rcpp = "*"
+
+[feature.armadillo.dependencies]
+r-rcpp = "*"
+r-rcpparmadillo = "*"
+
+[feature.rust.dependencies]
+rust = ">=1.85"
+
+[feature.py.dependencies]
+python = "3.12.*"
+numpy = "*"
+
+[feature.faiss.dependencies]
+faiss-cpu = "1.14.*"
+
+[feature.maturin.dependencies]
+maturin = ">=1.16,<2"
+pip = "*"
+
+[feature.r.tasks]
+smoke = "Rscript smoke.R"
+
+[feature.py.tasks]
+smoke = "python -I smoke.py"
+
+[environments]
+emeansr = { features = ["r", "rust", "pkg-emeansr"], no-default-feature = true }
+cran = { features = ["r", "rcpp", "pkg-cran"], no-default-feature = true }
+coatless = { features = ["r", "armadillo", "pkg-coatless"], no-default-feature = true }
+faiss = { features = ["py", "faiss", "pkg-faiss"], no-default-feature = true }
+rust = { features = ["py", "rust", "maturin", "pkg-rust"], no-default-feature = true }
+collect = { features = ["collect"], no-default-feature = true }
+
+# Install tasks, one feature per implementation
+[feature.pkg-emeansr.tasks]
+install = { cmd = "R CMD INSTALL --no-docs --no-multiarch ../..", description = "emeansR from the working tree" }
+
+[feature.pkg-cran.tasks]
+install = { cmd = "Rscript -e 'install.packages(\"emeans\", repos = \"https://cloud.r-project.org\", type = \"source\")'", description = "emeans 0.1.0 from CRAN" }
+
+[feature.pkg-coatless.tasks]
+install = { cmd = "R CMD INSTALL --no-docs --no-multiarch src/coatless-emeans", description = "coatless-rpkg/emeans from the clone" }
+
+[feature.pkg-faiss.tasks]
+install = { cmd = "python -I -c 'import sys; sys.path.insert(0, \"src/faiss/contrib\"); import e_means; print(e_means.__file__)'", description = "faiss contrib/e_means from the clone, nothing to install" }
+
+[feature.pkg-rust.tasks]
+install = { cmd = "maturin build --release --manifest-path src/rust-emeans/bindings/python/Cargo.toml --out wheels && pip install --force-reinstall --no-deps wheels/emeans-*.whl", description = "samhvw8/emeans Python wheel" }
+
+# Collector: statistics from the saved labels and centroids
+[feature.collect.dependencies]
+r-base = "4.5.*"
+r-rcpp = "*"
+cxx-compiler = "*"
+r-clue = "*"
+r-matrix = "*"
+r-lifecycle = "*"
+c-compiler = "*"
+r-jsonlite = "*"
+
+# BLAS: Accelerate on the Mac, OpenBLAS on Linux
+[feature.r.target.osx-arm64.dependencies]
+libblas = { version = "*", build = "*accelerate*" }
+
+[feature.r.target.linux-64.dependencies]
+libblas = { version = "*", build = "*openblas*" }
+
+[feature.r.target.linux-aarch64.dependencies]
+libblas = { version = "*", build = "*openblas*" }
+
+[feature.collect.tasks]
+install = { cmd = "Rscript -e 'install.packages(\"aricode\", repos = \"https://cloud.r-project.org\", type = \"source\")'", description = "aricode from CRAN (not on conda-forge)" }

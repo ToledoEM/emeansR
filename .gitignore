@@ -43,3 +43,12 @@ Icon?
 scripts_vignettes/*/out/
 scripts_vignettes/*/out-smoke/
 scripts_vignettes/*/data/
+# impl-benchmark: pixi environments, cloned sources, wheels, Docker build context
+scripts_vignettes/impl-benchmark/.pixi/
+scripts_vignettes/impl-benchmark/src/
+scripts_vignettes/impl-benchmark/wheels/
+scripts_vignettes/impl-benchmark/out-*/
+scripts_vignettes/impl-benchmark/docker/ctx/
+scripts_vignettes/impl-benchmark/docker/data/
+scripts_vignettes/impl-benchmark/docker/out/
+scripts_vignettes/impl-benchmark/docker/.env
