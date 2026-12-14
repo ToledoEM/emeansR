@@ -13,6 +13,15 @@ An R implementation of e-means (Bessa et al., 2026, [arXiv:2611.09501](https://a
 
 The compute core (nearest-centroid assignment and the EMA updates) is Rust, multi-threaded on the CPU. The training recipe follows the reference library, [`faiss/contrib/e_means`](https://github.com/facebookresearch/faiss/tree/main/contrib/e_means), and gives the same batch size and step size for the same `n`, `k`, `d` and epoch budget.
 
+> [!IMPORTANT]  
+> I have retracted my CRAN submission of emeansR v0.1 (20261214) and will not make any further submissions until further notice.
+> There are already submissions for a number of equivalent algorithms, all based on Bessa et al., 2026.
+> Wrappers of C++ or Rust are fast, with outputs indistinguishable beyond basic differences due to seeds and the inherent randomness of clustering.
+> I will continue to maintain this repository, but in my opinion there is no point in having multiple equally good solutions on CRAN.
+>
+>
+> **Current Version in this repo is not CRAN compatible and still worth to check it out :-)** 
+
 ## Installation
 
 You need a Rust toolchain (`rustc` >= 1.100 and `cargo`): `apt-get install cargo rustc`, `dnf install cargo`, `brew install rust`, or [rustup](https://rustup.rs/). All Rust dependencies ship with the package, so the build needs no network access.
